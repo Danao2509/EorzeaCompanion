@@ -59,7 +59,7 @@ private fun profileToJson(profile: LodestoneProfile): String {
         .put("jobs", jobs).put("gear", gear).put("freeCompany", profile.freeCompany)
         .put("activeJob", profile.activeJob).put("activeLevel", profile.activeLevel)
         .put("grandCompany", profile.grandCompany).put("raceClanGender", profile.raceClanGender)
-        .put("nameday", profile.nameday).put("title", profile.title).toString()
+        .put("nameday", profile.nameday).put("title", profile.title).put("diagnostics", profile.diagnostics).toString()
 }
 
 private fun profileFromJson(json: String): LodestoneProfile? = try {
@@ -89,7 +89,8 @@ private fun profileFromJson(json: String): LodestoneProfile? = try {
         grandCompany = obj.optString("grandCompany").takeIf(String::isNotBlank),
         raceClanGender = obj.optString("raceClanGender").takeIf(String::isNotBlank),
         nameday = obj.optString("nameday").takeIf(String::isNotBlank),
-        title = obj.optString("title").takeIf(String::isNotBlank)
+        title = obj.optString("title").takeIf(String::isNotBlank),
+        diagnostics = obj.optString("diagnostics")
     )
 } catch (_: Exception) { null }
 
@@ -401,6 +402,11 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
             Section("ÉQUIPEMENT PORTÉ")
             if (profile.gear.isEmpty()) {
                 Text("Le Lodestone ne fournit pas de détail d'équipement lisible pour ce profil.", color = Muted, fontSize = 12.sp)
+                if (profile.diagnostics.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("DIAGNOSTIC TECHNIQUE", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(profile.diagnostics, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                }
             } else {
                 profile.gear.forEach { item ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Panel, RoundedCornerShape(12.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -454,6 +460,7 @@ private fun JobsScreen(profile: LodestoneProfile?) {
             Text("Recherche un personnage pour charger ses niveaux de jobs.", color = Muted, fontSize = 12.sp)
         } else if (profile.jobs.isEmpty()) {
             Text("Les niveaux de jobs n'ont pas pu être lus sur cette page Lodestone.", color = Muted, fontSize = 12.sp)
+            Text(profile.diagnostics, color = Muted, fontSize = 10.sp)
         } else {
             categories.forEach { category ->
                 val jobsInCategory = profile.jobs
@@ -480,6 +487,11 @@ private fun JobsScreen(profile: LodestoneProfile?) {
                         }
                     }
                 }
+            }
+            if (profile.diagnostics.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text("DIAGNOSTIC TECHNIQUE", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(profile.diagnostics, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
             }
         }
     }
