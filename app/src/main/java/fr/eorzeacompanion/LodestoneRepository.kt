@@ -61,7 +61,7 @@ data class LodestoneNews(
 private data class JobSelector(val label: String, val selector: String)
 
 object LodestoneRepository {
-    private const val BASE = "https://eu.finalfantasyxiv.com"
+    private const val BASE = "https://fr.finalfantasyxiv.com"
     private const val NEWS = "https://lodestonenews.com/news/topics?locale=fr&limit=20"
     private const val AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 10_15_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.1.1 Mobile/15E148 Safari/604.1"
 
@@ -223,25 +223,19 @@ object LodestoneRepository {
 
     private fun parseGear(doc: Document): List<LodestoneGear> {
         return gearSlots.mapIndexedNotNull { index, slot ->
-            val itemSelector = ".icon-c--$index"
-            val tooltip = doc.selectFirst("$itemSelector > .db-tooltip")
-                ?: doc.selectFirst("$itemSelector .db-tooltip")
-                ?: return@mapIndexedNotNull null
-
-            // The Soul Crystal uses a different tooltip structure on Lodestone.
+            // Use the official community Lodestone selectors directly. Do not require
+            // the tooltip wrapper: Lodestone may place tooltip markup outside the icon node.
             val nameSelector = if (index == 13) {
-                "$itemSelector > div:nth-child(3) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
+                ".icon-c--13 > div:nth-child(3) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
             } else {
-                "$itemSelector > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
+                ".icon-c--$index > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
             }
+            val levelSelector = ".icon-c--$index > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(3)"
             val name = doc.selectFirst(nameSelector)?.text()?.trim()?.takeIf { it.isNotBlank() }
-                ?: tooltip.selectFirst("h2")?.text()?.trim()?.takeIf { it.isNotBlank() }
                 ?: return@mapIndexedNotNull null
-
-            val levelSelector = "$itemSelector > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(3)"
-            val itemLevelText = doc.selectFirst(levelSelector)?.text().orEmpty()
-            val itemLevel = Regex("\\d{1,4}").find(itemLevelText)?.value?.toIntOrNull()
-            val icon = doc.selectFirst("$itemSelector img")?.let { image ->
+            val levelText = doc.selectFirst(levelSelector)?.text().orEmpty()
+            val itemLevel = Regex("\\d{1,4}").find(levelText)?.value?.toIntOrNull()
+            val icon = doc.selectFirst(".icon-c--$index img")?.let { image ->
                 image.absUrl("src").takeIf { it.startsWith("http") }
                     ?: image.absUrl("data-src").takeIf { it.startsWith("http") }
             }
