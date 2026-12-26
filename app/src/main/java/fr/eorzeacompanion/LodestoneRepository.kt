@@ -199,10 +199,23 @@ object LodestoneRepository {
         val gear = parseGear(doc)
         val gearSlotsFound = (0..13).count { doc.selectFirst(".icon-c--$it") != null }
         val gearTooltipsFound = doc.select(".db-tooltip").size
+        // Probe the community XIVAPI Lodestone parser as an independent data source.
+        // This is diagnostic only for now; we will map its JSON after confirming its live response.
+        val xivApiDiagnostic = runCatching {
+            val apiResponse = Jsoup.connect("https://cafemaker.wakingsands.com/character/${character.id}?extended=1")
+                .ignoreContentType(true)
+                .userAgent(AGENT)
+                .timeout(30000)
+                .execute()
+            val apiBody = apiResponse.body()
+            val apiJson = org.json.JSONObject(apiBody)
+            "XIVAPI HTTP ${apiResponse.statusCode()} • ${apiBody.length} caractères • clés: ${apiJson.keys().asSequence().take(30).joinToString(",")} • début: ${apiBody.take(700)}"
+        }.getOrElse { "XIVAPI indisponible : ${it.javaClass.simpleName} • ${it.message ?: "erreur inconnue"}" }
         val diagnostics = listOf(
             profileFetchDiagnostic,
             "Équipement : $gearSlotsFound/14 blocs • $gearTooltipsFound tooltips • ${gear.size} pièces extraites",
             jobResult.second,
+            xivApiDiagnostic,
             "Page profil : ${doc.location()}"
         ).joinToString("\n")
         LodestoneProfile(
