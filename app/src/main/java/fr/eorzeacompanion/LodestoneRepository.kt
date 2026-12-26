@@ -46,7 +46,7 @@ data class LodestoneProfile(
 ) {
     val averageItemLevel: Int?
         get() {
-            val levels = gear.mapNotNull { it.itemLevel }.filter { it > 0 }
+            val levels = gear.filter { it.slot != "Cristal de job" }.mapNotNull { it.itemLevel }.filter { it > 0 }
             return if (levels.isEmpty()) null else levels.average().toInt()
         }
 }
@@ -223,11 +223,16 @@ object LodestoneRepository {
         return gearSlots.mapIndexedNotNull { index, slot ->
             val root = doc.selectFirst(".icon-c--$index") ?: return@mapIndexedNotNull null
             val tooltip = root.selectFirst(".db-tooltip") ?: return@mapIndexedNotNull null
-            val name = tooltip.selectFirst("h2")?.text()?.trim()
-                ?: tooltip.selectFirst("[class*=name]")?.text()?.trim()
+            val nameSelector = if (index == 13) {
+                ".db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
+            } else {
+                ".db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
+            }
+            val name = root.selectFirst(nameSelector)?.text()?.trim()
+                ?: tooltip.selectFirst("h2")?.text()?.trim()
                 ?: return@mapIndexedNotNull null
-            val ilvlText = root.selectFirst(".db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(3)")?.text().orEmpty()
-            val itemLevel = Regex("\\d+").find(ilvlText)?.value?.toIntOrNull()
+            val itemLevelText = root.selectFirst(".db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(3)")?.text().orEmpty()
+            val itemLevel = Regex("\\d+").find(itemLevelText)?.value?.toIntOrNull()
             val icon = root.selectFirst("img")?.let { it.absUrl("src") }?.takeIf { it.startsWith("http") }
             LodestoneGear(slot, name, itemLevel, icon)
         }
