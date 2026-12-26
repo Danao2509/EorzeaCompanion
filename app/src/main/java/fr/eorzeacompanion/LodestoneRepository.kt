@@ -158,7 +158,8 @@ object LodestoneRepository {
     }
 
     suspend fun loadProfile(character: LodestoneCharacter): LodestoneProfile = withContext(Dispatchers.IO) {
-        val doc = connect(character.profileUrl).get()
+        val profileUrl = character.profileUrl.replace("https://eu.finalfantasyxiv.com", "https://fr.finalfantasyxiv.com")
+        val doc = connect(profileUrl).get()
         val name = doc.selectFirst("div.frame__chara__box:nth-child(2) > .frame__chara__name")?.text()
             ?: doc.selectFirst(".frame__chara__name")?.text()
             ?: doc.selectFirst("meta[property=og:title]")?.attr("content")?.substringBefore(" |")
@@ -183,7 +184,7 @@ object LodestoneRepository {
         val raceClanGender = doc.selectFirst("div.character-block:nth-child(1) > div:nth-child(2) > p:nth-child(2)")?.text()?.trim()
         val nameday = doc.selectFirst(".character-block__birth")?.text()?.trim()
         val title = doc.selectFirst(".frame__chara__title")?.text()?.trim()
-        val jobs = loadJobs(character.profileUrl)
+        val jobs = loadJobs(profileUrl)
         val gear = parseGear(doc)
         LodestoneProfile(
             id = character.id,
@@ -193,7 +194,7 @@ object LodestoneRepository {
             avatar = avatar,
             banner = portrait,
             description = description.trim(),
-            profileUrl = character.profileUrl,
+            profileUrl = profileUrl,
             jobs = jobs,
             gear = gear,
             freeCompany = freeCompany,
