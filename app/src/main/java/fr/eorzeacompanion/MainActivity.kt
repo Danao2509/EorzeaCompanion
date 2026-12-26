@@ -432,7 +432,7 @@ private fun JobsScreen(profile: LodestoneProfile?) {
                             }
                             Spacer(Modifier.width(12.dp))
                             Text(job.name, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
-                            Text("NIV. " + job.level, color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(if (job.level == 0) "NON DÉBLOQUÉ" else "NIV. " + job.level, color = if (job.level == 0) Muted else Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

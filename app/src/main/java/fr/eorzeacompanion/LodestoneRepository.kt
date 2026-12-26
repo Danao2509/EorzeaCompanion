@@ -213,9 +213,10 @@ object LodestoneRepository {
         jobSelectors.mapNotNull { (_, selector) ->
             val node = doc.selectFirst(selector.selector) ?: return@mapNotNull null
             // Lodestone may render the level as a plain number or as a labelled value.
-            val level = Regex("\\d{1,3}").find(node.text().trim())?.value?.toIntOrNull()
-                ?: return@mapNotNull null
-            if (level !in 1..999) return@mapNotNull null
+            // Lodestone affiche un tiret pour les classes/jobs non débloqués.
+            // On les conserve dans la fiche au lieu de les faire disparaître.
+            val level = Regex("\\d{1,3}").find(node.text().trim())?.value?.toIntOrNull() ?: 0
+            if (level !in 0..999) return@mapNotNull null
             val row = node.parents().firstOrNull { it.tagName() == "li" }
             val icon = row?.selectFirst("img")?.let { it.absUrl("src") }?.takeIf { it.startsWith("http") }
             LodestoneJob(selector.label, level, icon)
