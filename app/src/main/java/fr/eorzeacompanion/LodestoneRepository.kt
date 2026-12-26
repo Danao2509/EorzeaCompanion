@@ -64,7 +64,7 @@ private data class JobSelector(val label: String, val selector: String)
 object LodestoneRepository {
     private const val BASE = "https://fr.finalfantasyxiv.com"
     private const val NEWS = "https://lodestonenews.com/news/topics?locale=fr&limit=20"
-    private const val AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 10_15_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.1.1 Mobile/15E148 Safari/604.1"
+    private const val AGENT = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
     private val jobSelectors = linkedMapOf(
         "PALADIN" to JobSelector("Paladin", ".character__content > div:nth-child(2) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(1) > div:nth-child(2)"),
@@ -110,8 +110,13 @@ object LodestoneRepository {
 
     private fun connect(url: String) = Jsoup.connect(url)
         .userAgent(AGENT)
-        .header("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.8")
-        .timeout(25000)
+        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
+        .header("Accept-Language", "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7")
+        .header("Upgrade-Insecure-Requests", "1")
+        .header("Cache-Control", "no-cache")
+        .header("Pragma", "no-cache")
+        .timeout(30000)
+        .followRedirects(true)
         .maxBodySize(5 * 1024 * 1024)
 
     private fun absoluteImage(doc: org.jsoup.nodes.Element, selector: String): String? =
@@ -164,7 +169,7 @@ object LodestoneRepository {
         val doc = profileResponse.parse()
         val profileBodyText = doc.body()?.text().orEmpty()
         val profileClasses = doc.select("[class]").map { it.className() }.filter { it.isNotBlank() }.distinct().take(24).joinToString(",")
-        val profileFetchDiagnostic = "Profil HTTP ${profileResponse.statusCode()} • ${profileResponse.contentType()} • ${doc.title()} • ${profileBodyText.length} caractères • début: ${profileBodyText.take(420)} • classes: ${profileClasses}"
+        val profileFetchDiagnostic = "Profil HTTP ${profileResponse.statusCode()} • final=${profileResponse.url()} • ${profileResponse.contentType()} • ${doc.title()} • ${profileBodyText.length} caractères • début: ${profileBodyText.take(420)} • classes: ${profileClasses}"
         val name = doc.selectFirst("div.frame__chara__box:nth-child(2) > .frame__chara__name")?.text()
             ?: doc.selectFirst(".frame__chara__name")?.text()
             ?: doc.selectFirst("meta[property=og:title]")?.attr("content")?.substringBefore(" |")
@@ -230,7 +235,7 @@ object LodestoneRepository {
         val matchedSelectors = jobSelectors.values.count { doc.selectFirst(it.selector) != null }
         val jobsText = doc.body()?.text().orEmpty()
         val jobsClasses = doc.select("[class]").map { it.className() }.filter { it.isNotBlank() }.distinct().take(24).joinToString(",")
-        val diagnostics = "Jobs HTTP ${response.statusCode()} • ${response.contentType()} • ${doc.title()} • ${doc.select("li").size} lignes li • $matchedSelectors/${jobSelectors.size} sélecteurs reconnus • ${jobsText.length} caractères • début: ${jobsText.take(320)} • classes: ${jobsClasses}"
+        val diagnostics = "Jobs HTTP ${response.statusCode()} • final=${response.url()} • ${response.contentType()} • ${doc.title()} • ${doc.select("li").size} lignes li • $matchedSelectors/${jobSelectors.size} sélecteurs reconnus • ${jobsText.length} caractères • début: ${jobsText.take(320)} • classes: ${jobsClasses}"
         val jobs = jobSelectors.map { (_, selector) ->
             // Prefer the maintained Lodestone selector, then retry without strict
             // direct-child relationships in case the page gained wrapper nodes.
