@@ -113,7 +113,7 @@ object LodestoneRepository {
         .timeout(25000)
         .maxBodySize(5 * 1024 * 1024)
 
-    private fun absoluteImage(doc: Document, selector: String): String? =
+    private fun absoluteImage(doc: org.jsoup.nodes.Element, selector: String): String? =
         doc.selectFirst(selector)?.let { node ->
             node.absUrl("src").takeIf { it.startsWith("http") }
                 ?: node.absUrl("data-src").takeIf { it.startsWith("http") }
