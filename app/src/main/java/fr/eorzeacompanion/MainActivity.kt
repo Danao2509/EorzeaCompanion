@@ -47,7 +47,6 @@ private data class Gear(val slot: String, val item: String, val level: Int, val 
 fun EorzeaApp() {
     var page by remember { mutableStateOf("Personnage") }
     var name by remember { mutableStateOf("") }
-    var profileLink by remember { mutableStateOf("") }
     var dataCenter by remember { mutableStateOf("Chaos") }
     var world by remember { mutableStateOf("Ragnarok") }
     var searching by remember { mutableStateOf(false) }
@@ -123,33 +122,7 @@ fun EorzeaApp() {
                             }
                         }
                         
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).background(Panel, RoundedCornerShape(14.dp)).padding(12.dp)) {
-                            Text("OU IMPORTER UN PROFIL LODESTONE", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(6.dp))
-                            OutlinedTextField(value = profileLink, onValueChange = { profileLink = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Colle ici le lien de ton personnage", fontSize = 12.sp, color = Muted) }, singleLine = true, shape = RoundedCornerShape(10.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = Panel2, focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = Gold))
-                            Button(onClick = {
-                                val id = Regex("/lodestone/character/(\\d+)").find(profileLink)?.groupValues?.getOrNull(1)
-                                if (id == null) searchError = "Lien Lodestone invalide." else {
-                                    searching = true
-                                    scope.launch {
-                                        try {
-                                            val candidate = LodestoneCharacter(id, "", "", null, null, "https://fr.finalfantasyxiv.com/lodestone/character/$id/")
-                                            val loaded = LodestoneRepository.loadProfile(candidate)
-                                            selectedProfile = loaded
-                                            name = loaded.name
-                                            world = loaded.world
-                                            dataCenter = loaded.dataCenter ?: dataCenter
-                                            prefs.edit().putString("character_id", loaded.id).putString("character_name", loaded.name).putString("character_world", loaded.world).putString("character_dc", loaded.dataCenter ?: dataCenter).putString("character_avatar", loaded.avatar).putString("character_url", loaded.profileUrl).apply()
-                                            profileLink = ""
-                                            page = "Personnage"
-                                        } catch (_: Exception) { searchError = "Import impossible : vérifie que le profil Lodestone est public." }
-                                        finally { searching = false }
-                                    }
-                                }
-                            }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Gold)) {
-                                Text("IMPORTER LE PERSONNAGE")
-                            }
-                        }
+
 
                         if (searching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Gold)
                         searchError?.let { Text(it, color = Color(0xFFFF9A8B), fontSize = 11.sp, modifier = Modifier.padding(16.dp)) }
@@ -283,14 +256,24 @@ private fun CharacterScreen(profile: LodestoneProfile?) {
                 Text(profile?.let { it.world + (it.dataCenter?.let { dc -> "  •  $dc" } ?: "  •  Europe") } ?: "Nom et monde requis", color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
 
-                Surface(color = Color(0xFF3B3159), shape = RoundedCornerShape(20.dp)) {
-                    Text(if (profile == null) "✦ En attente d'un profil" else "✦ Profil Lodestone public", color = Color(0xFFE0D0FF), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
-                }
-                if (profile != null) {
-                    TextButton(onClick = { uriHandler.openUri(profile.profileUrl) }) {
-                        Icon(Icons.Default.OpenInNew, contentDescription = null, tint = Gold, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("OUVRIR LE PROFIL LODESTONE", color = Gold, fontSize = 10.sp)
+                if (profile == null) {
+                    Surface(color = Color(0xFF3B3159), shape = RoundedCornerShape(20.dp)) {
+                        Text("✦ En attente d'un profil", color = Color(0xFFE0D0FF), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                    }
+                } else {
+                    Surface(
+                        onClick = { uriHandler.openUri(profile.profileUrl) },
+                        color = Color(0xFF3B3159),
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.OpenInNew, contentDescription = null, tint = Color(0xFFE0D0FF), modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Profil Lodestone", color = Color(0xFFE0D0FF), fontSize = 11.sp)
+                        }
                     }
                 }
             }
