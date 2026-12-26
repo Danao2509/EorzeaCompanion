@@ -42,7 +42,8 @@ data class LodestoneProfile(
     val grandCompany: String? = null,
     val raceClanGender: String? = null,
     val nameday: String? = null,
-    val title: String? = null
+    val title: String? = null,
+    val diagnostics: String = ""
 ) {
     val averageItemLevel: Int?
         get() {
@@ -159,7 +160,9 @@ object LodestoneRepository {
 
     suspend fun loadProfile(character: LodestoneCharacter): LodestoneProfile = withContext(Dispatchers.IO) {
         val profileUrl = character.profileUrl.replace("https://eu.finalfantasyxiv.com", "https://fr.finalfantasyxiv.com")
-        val doc = connect(profileUrl).get()
+        val profileResponse = connect(profileUrl).execute()
+        val doc = profileResponse.parse()
+        val profileFetchDiagnostic = "Profil HTTP ${profileResponse.statusCode()} • ${doc.title()} • ${doc.body()?.text()?.length ?: 0} caractères"
         val name = doc.selectFirst("div.frame__chara__box:nth-child(2) > .frame__chara__name")?.text()
             ?: doc.selectFirst(".frame__chara__name")?.text()
             ?: doc.selectFirst("meta[property=og:title]")?.attr("content")?.substringBefore(" |")
@@ -184,8 +187,17 @@ object LodestoneRepository {
         val raceClanGender = doc.selectFirst("div.character-block:nth-child(1) > div:nth-child(2) > p:nth-child(2)")?.text()?.trim()
         val nameday = doc.selectFirst(".character-block__birth")?.text()?.trim()
         val title = doc.selectFirst(".frame__chara__title")?.text()?.trim()
-        val jobs = loadJobs(profileUrl)
+        val jobResult = loadJobs(profileUrl)
+        val jobs = jobResult.first
         val gear = parseGear(doc)
+        val gearSlotsFound = (0..13).count { doc.selectFirst(".icon-c--$it") != null }
+        val gearTooltipsFound = doc.select(".db-tooltip").size
+        val diagnostics = listOf(
+            profileFetchDiagnostic,
+            "Équipement : $gearSlotsFound/14 blocs • $gearTooltipsFound tooltips • ${gear.size} pièces extraites",
+            jobResult.second,
+            "Page profil : ${doc.location()}"
+        ).joinToString("\n")
         LodestoneProfile(
             id = character.id,
             name = name.trim(),
@@ -203,14 +215,19 @@ object LodestoneRepository {
             grandCompany = grandCompany,
             raceClanGender = raceClanGender,
             nameday = nameday,
-            title = title
+            title = title,
+            diagnostics = diagnostics
         )
     }
 
-    private suspend fun loadJobs(profileUrl: String): List<LodestoneJob> = withContext(Dispatchers.IO) {
+    private suspend fun loadJobs(profileUrl: String): Pair<List<LodestoneJob>, String> = withContext(Dispatchers.IO) {
         val url = profileUrl.trimEnd('/') + "/class_job/"
-        val doc = runCatching { connect(url).get() }.getOrNull() ?: return@withContext emptyList()
-        jobSelectors.map { (_, selector) ->
+        val response = runCatching { connect(url).execute() }.getOrNull()
+            ?: return@withContext emptyList<LodestoneJob>() to "Jobs : échec réseau lors du chargement"
+        val doc = response.parse()
+        val matchedSelectors = jobSelectors.values.count { doc.selectFirst(it.selector) != null }
+        val diagnostics = "Jobs HTTP ${response.statusCode()} • ${doc.title()} • ${doc.select("li").size} lignes li • $matchedSelectors/${jobSelectors.size} sélecteurs reconnus • ${doc.body()?.text()?.length ?: 0} caractères"
+        val jobs = jobSelectors.map { (_, selector) ->
             // Prefer the maintained Lodestone selector, then retry without strict
             // direct-child relationships in case the page gained wrapper nodes.
             val node = doc.selectFirst(selector.selector)
@@ -228,6 +245,7 @@ object LodestoneRepository {
                 LodestoneJob(selector.label, level, icon)
             }
         }
+        jobs to diagnostics
     }
 
 
