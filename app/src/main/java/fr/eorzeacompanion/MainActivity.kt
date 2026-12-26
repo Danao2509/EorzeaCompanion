@@ -182,7 +182,7 @@ private fun CharacterScreen(profile: LodestoneProfile?) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(profile?.name ?: "Recherche un personnage", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(profile?.world?.plus(profile.dataCenter?.let { "  •  $it" } ?: "  •  Europe") ?: "Nom et monde requis", color = Muted, fontSize = 12.sp)
+                Text(profile?.let { it.world + (it.dataCenter?.let { dc -> "  •  $dc" } ?: "  •  Europe") } ?: "Nom et monde requis", color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
                 Surface(color = Color(0xFF3B3159), shape = RoundedCornerShape(20.dp)) {
                     Text(if (profile == null) "✦ En attente d'un profil" else "✦ Profil Lodestone public", color = Color(0xFFE0D0FF), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
@@ -298,7 +298,7 @@ private fun CompanyScreen(profile: LodestoneProfile?) {
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("✥", color = Gold, fontSize = 42.sp)
             Text(profile?.freeCompany ?: "Aucune compagnie renseignée", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text(profile?.world?.plus(profile.dataCenter?.let { "  •  $it" } ?: "  •  Europe") ?: "Serveur inconnu", color = Muted, fontSize = 12.sp)
+            Text(profile?.let { it.world + (it.dataCenter?.let { dc -> "  •  $dc" } ?: "  •  Europe") } ?: "Serveur inconnu", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp)); Text("Compagnie libre", color = Violet, fontSize = 12.sp)
         }
         Section("INFORMATIONS")
