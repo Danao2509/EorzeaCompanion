@@ -223,29 +223,28 @@ object LodestoneRepository {
 
     private fun parseGear(doc: Document): List<LodestoneGear> {
         return gearSlots.mapIndexedNotNull { index, slot ->
-            // The gear icons can be nested differently depending on Lodestone's profile markup.
-            val root = doc.selectFirst(".icon-c--$index")
-            val tooltip = root?.selectFirst(".db-tooltip")
-                ?: doc.selectFirst(".icon-c--$index .db-tooltip")
+            val itemSelector = ".icon-c--$index"
+            val tooltip = doc.selectFirst("$itemSelector > .db-tooltip")
+                ?: doc.selectFirst("$itemSelector .db-tooltip")
                 ?: return@mapIndexedNotNull null
 
-            val exactNameSelector = if (index == 0 || index == 1) {
-                ".icon-c--$index > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
+            // The Soul Crystal uses a different tooltip structure on Lodestone.
+            val nameSelector = if (index == 13) {
+                "$itemSelector > div:nth-child(3) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
             } else {
-                ".icon-c--$index > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
+                "$itemSelector > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
             }
-            val name = doc.selectFirst(exactNameSelector)?.text()?.trim()?.takeIf { it.isNotBlank() }
+            val name = doc.selectFirst(nameSelector)?.text()?.trim()?.takeIf { it.isNotBlank() }
                 ?: tooltip.selectFirst("h2")?.text()?.trim()?.takeIf { it.isNotBlank() }
-                ?: tooltip.selectFirst("[class*=name], a")?.text()?.trim()?.takeIf { it.isNotBlank() }
                 ?: return@mapIndexedNotNull null
 
-            val itemLevelText = doc.selectFirst(".icon-c--$index > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(3)")?.text()
-                ?: tooltip.select("div").firstOrNull { it.text().contains(Regex("(?i)(ilvl|niveau d'objet|niveau objet)")) }?.text()
-                .orEmpty()
+            val levelSelector = "$itemSelector > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(3)"
+            val itemLevelText = doc.selectFirst(levelSelector)?.text().orEmpty()
             val itemLevel = Regex("\\d{1,4}").find(itemLevelText)?.value?.toIntOrNull()
-            val icon = (root?.selectFirst("img") ?: tooltip.selectFirst("img"))
-                ?.let { it.absUrl("src").ifBlank { it.absUrl("data-src") } }
-                ?.takeIf { it.startsWith("http") }
+            val icon = doc.selectFirst("$itemSelector img")?.let { image ->
+                image.absUrl("src").takeIf { it.startsWith("http") }
+                    ?: image.absUrl("data-src").takeIf { it.startsWith("http") }
+            }
             LodestoneGear(slot, name, itemLevel, icon)
         }
     }
