@@ -162,7 +162,9 @@ object LodestoneRepository {
         val profileUrl = character.profileUrl.replace("https://eu.finalfantasyxiv.com", "https://fr.finalfantasyxiv.com")
         val profileResponse = connect(profileUrl).execute()
         val doc = profileResponse.parse()
-        val profileFetchDiagnostic = "Profil HTTP ${profileResponse.statusCode()} • ${doc.title()} • ${doc.body()?.text()?.length ?: 0} caractères"
+        val profileBodyText = doc.body()?.text().orEmpty()
+        val profileClasses = doc.select("[class]").map { it.className() }.filter { it.isNotBlank() }.distinct().take(24).joinToString(",")
+        val profileFetchDiagnostic = "Profil HTTP ${profileResponse.statusCode()} • ${profileResponse.contentType()} • ${doc.title()} • ${profileBodyText.length} caractères • début: ${profileBodyText.take(420)} • classes: ${profileClasses}"
         val name = doc.selectFirst("div.frame__chara__box:nth-child(2) > .frame__chara__name")?.text()
             ?: doc.selectFirst(".frame__chara__name")?.text()
             ?: doc.selectFirst("meta[property=og:title]")?.attr("content")?.substringBefore(" |")
@@ -226,7 +228,9 @@ object LodestoneRepository {
             ?: return@withContext emptyList<LodestoneJob>() to "Jobs : échec réseau lors du chargement"
         val doc = response.parse()
         val matchedSelectors = jobSelectors.values.count { doc.selectFirst(it.selector) != null }
-        val diagnostics = "Jobs HTTP ${response.statusCode()} • ${doc.title()} • ${doc.select("li").size} lignes li • $matchedSelectors/${jobSelectors.size} sélecteurs reconnus • ${doc.body()?.text()?.length ?: 0} caractères"
+        val jobsText = doc.body()?.text().orEmpty()
+        val jobsClasses = doc.select("[class]").map { it.className() }.filter { it.isNotBlank() }.distinct().take(24).joinToString(",")
+        val diagnostics = "Jobs HTTP ${response.statusCode()} • ${response.contentType()} • ${doc.title()} • ${doc.select("li").size} lignes li • $matchedSelectors/${jobSelectors.size} sélecteurs reconnus • ${jobsText.length} caractères • début: ${jobsText.take(320)} • classes: ${jobsClasses}"
         val jobs = jobSelectors.map { (_, selector) ->
             // Prefer the maintained Lodestone selector, then retry without strict
             // direct-child relationships in case the page gained wrapper nodes.
