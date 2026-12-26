@@ -62,14 +62,14 @@ fun EorzeaApp() {
         catch (e: Exception) { newsError = "Impossible de charger les actualités pour le moment." }
         finally { newsLoading = false }
     }
-    val pages = listOf("Personnage", "Équipement", "Jobs", "Compagnie", "Actus")
+    val pages = listOf("Personnage", "Équipement", "Jobs", "À faire", "Compagnie", "Actus")
     MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Gold, secondary = Violet, onBackground = Color.White, onSurface = Color.White)) {
         Scaffold(containerColor = Night, bottomBar = {
             NavigationBar(containerColor = Color(0xFF101626)) {
-                val icons = listOf(Icons.Default.Person, Icons.Default.Shield, Icons.Default.AutoAwesome, Icons.Default.Groups, Icons.Default.Feed)
+                val icons = listOf(Icons.Default.Person, Icons.Default.Shield, Icons.Default.AutoAwesome, Icons.Default.Checklist, Icons.Default.Groups, Icons.Default.Feed)
                 pages.forEachIndexed { index, label ->
                     NavigationBarItem(selected = page == label, onClick = { page = label },
-                        icon = { Icon(icons[index], contentDescription = label) }, label = { Text(label, fontSize = 10.sp) },
+                        icon = { if (label == "Actus") RedMeteor() else Icon(icons[index], contentDescription = label) }, label = { Text(label, fontSize = 9.sp) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Gold, selectedTextColor = Gold, indicatorColor = Panel2, unselectedIconColor = Muted, unselectedTextColor = Muted))
                 }
             }
@@ -121,6 +121,7 @@ fun EorzeaApp() {
                     "Personnage" -> CharacterScreen(selectedProfile)
                     "Équipement" -> EquipmentScreen(selectedProfile)
                     "Jobs" -> JobsScreen(selectedProfile)
+                    "À faire" -> SuggestedScreen(selectedProfile)
                     "Compagnie" -> CompanyScreen(selectedProfile)
                     else -> NewsScreen(news, newsLoading, newsError) { url -> uriHandler.openUri(url) }
                 }
@@ -276,10 +277,10 @@ private fun jobCategory(name: String): String {
         "mage blanc", "érudit", "astromancien", "sage" -> "SOIGNEURS"
         "moine", "chevalier dragon", "ninja", "samouraï", "faucheur", "rôdeur" -> "DPS PHYSIQUES • MÊLÉE"
         "barde", "machiniste", "danseur" -> "DPS PHYSIQUES • DISTANCE"
-        "mage noir", "invocateur", "mage rouge", "pictomancien", "mage bleu" -> "DPS MAGIQUES"
-        "maître bestial" -> "JOBS À PART"
-        "menuisier", "forgeron", "armurier", "orfèvre", "tanneur", "couturier", "alchimiste", "cuisinier" -> "ARTISANS"
-        "mineur", "botaniste", "pêcheur" -> "RÉCOLTEURS"
+        "mage noir", "invocateur", "mage rouge", "pictomancien" -> "DPS MAGIQUES"
+        "mage bleu", "maître bestial" -> "JOBS LIMITÉS"
+        "menuisier", "forgeron", "armurier", "orfèvre", "tanneur", "couturier", "alchimiste", "cuisinier" -> "ARTISANAT"
+        "mineur", "botaniste", "pêcheur" -> "RÉCOLTE"
         else -> "AUTRES JOBS"
     }
 }
@@ -292,9 +293,9 @@ private fun JobsScreen(profile: LodestoneProfile?) {
         "DPS PHYSIQUES • MÊLÉE",
         "DPS PHYSIQUES • DISTANCE",
         "DPS MAGIQUES",
-        "JOBS À PART",
-        "ARTISANS",
-        "RÉCOLTEURS",
+        "JOBS LIMITÉS",
+        "ARTISANAT",
+        "RÉCOLTE",
         "AUTRES JOBS"
     )
     Column(Modifier.padding(horizontal = 16.dp)) {
@@ -357,31 +358,111 @@ private fun CompanyScreen(profile: LodestoneProfile?) {
 }
 
 @Composable
+private fun RedMeteor() {
+    Box(Modifier.size(25.dp).background(
+        Brush.radialGradient(listOf(Color(0xFFFFB1A2), Color(0xFFE53935), Color(0xFF7F101B))), CircleShape
+    ), contentAlignment = Alignment.Center) {
+        Text("✦", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun SuggestionCard(icon: String, title: String, description: String, accent: Color = Gold) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Panel, RoundedCornerShape(14.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(38.dp).background(accent.copy(alpha = 0.15f), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Text(icon, fontSize = 20.sp) }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(3.dp))
+            Text(description, color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
+        }
+    }
+}
+
+@Composable
+private fun SuggestedScreen(profile: LodestoneProfile?) {
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(14.dp))
+        Section("TON CARNET D'AVENTURE")
+        if (profile == null) {
+            Text("Recherche ton personnage pour recevoir des suggestions adaptées à sa progression.", color = Muted, fontSize = 12.sp)
+            SuggestionCard("✦", "Prépare ton aventure", "Une fois ton personnage chargé, cette page mettra en avant des pistes selon tes jobs, ton équipement et tes métiers.")
+        } else {
+            Text("Quelques pistes pour " + profile.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("Suggestions calculées à partir des informations publiques du Lodestone.", color = Muted, fontSize = 10.sp)
+            Spacer(Modifier.height(8.dp))
+            val combatJobs = profile.jobs.filter { jobCategory(it.name) in listOf("TANKS", "SOIGNEURS", "DPS PHYSIQUES • MÊLÉE", "DPS PHYSIQUES • DISTANCE", "DPS MAGIQUES", "JOBS LIMITÉS") }
+            val craftJobs = profile.jobs.filter { jobCategory(it.name) == "ARTISANAT" }
+            val gatherJobs = profile.jobs.filter { jobCategory(it.name) == "RÉCOLTE" }
+            val highestCombat = combatJobs.maxByOrNull { it.level }
+            val lowestCombat = combatJobs.minByOrNull { it.level }
+            if (profile.averageItemLevel == null) {
+                SuggestionCard("🛡️", "Vérifier ton équipement", "Le niveau moyen n'a pas pu être calculé. Consulte ton équipement en jeu pour repérer les pièces à améliorer.", Color(0xFFE6A34A))
+            } else {
+                SuggestionCard("⚔️", "Faire le point sur ton équipement", "Ton ILVL moyen estimé est de " + profile.averageItemLevel + ". Compare-le aux récompenses accessibles dans tes contenus habituels.")
+            }
+            if (highestCombat != null) {
+                SuggestionCard("🏆", "Poursuivre avec ton job principal", highestCombat.name + " est ton job de combat le plus avancé (niveau " + highestCombat.level + "). Tu peux poursuivre sa progression ou préparer les contenus adaptés à son niveau.", Violet)
+            }
+            if (lowestCombat != null && lowestCombat.level < (highestCombat?.level ?: lowestCombat.level)) {
+                SuggestionCard("✨", "Découvrir un autre rôle", lowestCombat.name + " est au niveau " + lowestCombat.level + ". Essaie quelques missions pour varier ton rôle et compléter tes options en groupe.")
+            }
+            if (craftJobs.isNotEmpty()) {
+                val bestCrafter = craftJobs.maxByOrNull { it.level }
+                SuggestionCard("🔨", "Développer l'artisanat", craftJobs.size.toString() + " métier(s) d'artisanat détecté(s). " + (bestCrafter?.name ?: "Tes artisans") + " est le plus avancé. Pense aux recettes et commandes adaptées à son niveau.", Gold)
+            }
+            if (gatherJobs.isNotEmpty()) {
+                val bestGatherer = gatherJobs.maxByOrNull { it.level }
+                SuggestionCard("⛏️", "Partir en récolte", gatherJobs.size.toString() + " métier(s) de récolte détecté(s). " + (bestGatherer?.name ?: "Tes récolteurs") + " est le plus avancé. Repère les ressources utiles à tes recettes.", Color(0xFF79BFA0))
+            }
+            SuggestionCard("📅", "Faire un tour des défis", "Pense à consulter les défis quotidiens et hebdomadaires, les missions de chasse et les objectifs de tes activités en cours. Leur disponibilité n'est pas synchronisée avec le jeu.", Violet)
+            val companyText = if (profile.freeCompany.isNullOrBlank()) "Aucune compagnie libre n'est affichée sur ton profil. Tu peux vérifier tes contacts et activités de groupe en jeu." else "Tu appartiens à " + profile.freeCompany + ". Regarde les activités et événements proposés par ta compagnie libre."
+            SuggestionCard("🤝", "Retrouver ta communauté", companyText, Gold)
+        }
+    }
+}
+
+@Composable
 private fun NewsScreen(items: List<LodestoneNews>, loading: Boolean, error: String?, onOpen: (String) -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(14.dp))
-        Section("ACTUALITÉS OFFICIELLES")
-        Text("Informations et annonces du Lodestone", color = Muted, fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RedMeteor()
+            Spacer(Modifier.width(9.dp))
+            Column {
+                Text("LES NOUVELLES D'ÉORZÉA", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Actualités et annonces officielles", color = Muted, fontSize = 10.sp)
+            }
+        }
         if (loading) {
             Spacer(Modifier.height(16.dp))
             LinearProgressIndicator(Modifier.fillMaxWidth(), color = Gold)
         }
         error?.let { Text(it, color = Color(0xFFFF9A8B), modifier = Modifier.padding(vertical = 12.dp)) }
         if (!loading && items.isEmpty() && error == null) {
-            Text("Aucune actualité disponible pour le moment.", color = Muted, modifier = Modifier.padding(vertical = 16.dp))
+            SuggestionCard("📜", "Rien de nouveau pour le moment", "Les dernières annonces n'ont pas encore été récupérées.", Violet)
         }
         items.forEach { article ->
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp).background(Panel, RoundedCornerShape(14.dp)).padding(14.dp)) {
-                Text(article.date, color = Violet, fontSize = 10.sp)
-                Spacer(Modifier.height(5.dp))
-                Text(article.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                if (article.summary.isNotBlank()) {
-                    Spacer(Modifier.height(5.dp))
-                    Text(article.summary, color = Muted, fontSize = 11.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth().padding(top = 9.dp).background(Brush.linearGradient(listOf(Color(0xFF1B2438), Panel)), RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.Top) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("☛", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(3.dp))
+                    Box(Modifier.size(7.dp).background(Color(0xFFE34A43), CircleShape))
                 }
-                TextButton(onClick = { onOpen(article.url) }) {
-                    Text("Lire sur le Lodestone", color = Gold)
-                    Icon(Icons.Default.OpenInNew, null, tint = Gold)
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(article.date, color = Violet, fontSize = 9.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(article.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp)
+                    if (article.summary.isNotBlank()) {
+                        Spacer(Modifier.height(5.dp))
+                        Text(article.summary, color = Muted, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick = { onOpen(article.url) }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)) {
+                        Text("Lire l'annonce", color = Gold, fontSize = 11.sp)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Default.OpenInNew, null, tint = Gold, modifier = Modifier.size(14.dp))
+                    }
                 }
             }
         }
