@@ -229,30 +229,27 @@ object LodestoneRepository {
 
 
     private fun parseGear(doc: Document): List<LodestoneGear> {
+        // Lodestone's gear tooltip selectors are document-level selectors.
+        // Querying them relative to the slot element with a leading ">" caused
+        // Jsoup to return no matches, which is why the equipment tab stayed empty.
         return gearSlots.mapIndexedNotNull { index, slot ->
-            val root = doc.selectFirst(".icon-c--$index")
-                ?: return@mapIndexedNotNull null
-            val tooltip = root.selectFirst(".db-tooltip")
-            // Prefer the official Lodestone selector, then use a less brittle
-            // descendant lookup in case the tooltip nesting changes.
-            val exactNameSelector = if (index == 13) {
-                "> div:nth-child(3) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
+            val slotRoot = doc.selectFirst(".icon-c--$index") ?: return@mapIndexedNotNull null
+            val tooltipPrefix = ".icon-c--$index > .db-tooltip > div:nth-child(1) > div:nth-child(1)"
+            val nameSelector = if (index == 13) {
+                ".icon-c--13 > div:nth-child(3) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
             } else {
-                "> .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
+                "$tooltipPrefix > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
             }
-            val exactName = root.selectFirst(exactNameSelector)?.text()?.trim()
-            val fallbackName = tooltip?.select("h2")?.lastOrNull()?.text()?.trim()
-                ?: root.select("h2").lastOrNull()?.text()?.trim()
-            val name = exactName?.takeIf { it.isNotBlank() }
-                ?: fallbackName?.takeIf { it.isNotBlank() }
+            val name = doc.selectFirst(nameSelector)?.text()?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: slotRoot.select("h2").lastOrNull()?.text()?.trim()?.takeIf { it.isNotBlank() }
                 ?: return@mapIndexedNotNull null
 
-            val levelText = root.selectFirst("> .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(3)")?.text()
-                ?: tooltip?.text().orEmpty()
-            val itemLevel = Regex("(?:ILVL|Item Level|Niveau d'objet)?\\D{0,20}(\\d{1,4})", RegexOption.IGNORE_CASE)
-                .find(levelText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val levelSelector = "$tooltipPrefix > div:nth-child(3)"
+            val levelText = doc.selectFirst(levelSelector)?.text().orEmpty()
+            val itemLevel = Regex("(\\d{1,4})").find(levelText)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
-            val icon = root.selectFirst("img")?.let { image ->
+            val icon = slotRoot.selectFirst("img")?.let { image ->
                 image.absUrl("src").takeIf { it.startsWith("http") }
                     ?: image.absUrl("data-src").takeIf { it.startsWith("http") }
             }
