@@ -238,6 +238,7 @@ private fun SearchBox(
 
 @Composable
 private fun CharacterScreen(profile: LodestoneProfile?) {
+    val uriHandler = LocalUriHandler.current
     Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(15.dp))
         Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.linearGradient(listOf(Color(0xFF293451), Color(0xFF171A30), Color(0xFF38294B))), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
@@ -253,6 +254,13 @@ private fun CharacterScreen(profile: LodestoneProfile?) {
                 Spacer(Modifier.height(8.dp))
                 Surface(color = Color(0xFF3B3159), shape = RoundedCornerShape(20.dp)) {
                     Text(if (profile == null) "✦ En attente d'un profil" else "✦ Profil Lodestone public", color = Color(0xFFE0D0FF), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                if (profile != null) {
+                    TextButton(onClick = { uriHandler.openUri(profile.profileUrl) }) {
+                        Icon(Icons.Default.OpenInNew, contentDescription = null, tint = Gold, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("OUVRIR LE PROFIL LODESTONE", color = Gold, fontSize = 10.sp)
+                    }
+                }
                 }
             }
         }
