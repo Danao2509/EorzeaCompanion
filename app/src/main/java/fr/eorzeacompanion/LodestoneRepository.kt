@@ -211,17 +211,20 @@ object LodestoneRepository {
         val url = profileUrl.trimEnd('/') + "/class_job/"
         val doc = runCatching { connect(url).get() }.getOrNull() ?: return@withContext emptyList()
         jobSelectors.map { (_, selector) ->
+            // Prefer the maintained Lodestone selector, then retry without strict
+            // direct-child relationships in case the page gained wrapper nodes.
             val node = doc.selectFirst(selector.selector)
+                ?: doc.selectFirst(selector.selector.replace(" > ", " "))
             if (node == null) {
-                // Keep every known job in the list even when Lodestone changes
-                // the markup for that row. -1 means data unavailable, not locked.
                 LodestoneJob(selector.label, -1, null)
             } else {
-                val text = node.text().trim()
-                val level = Regex("\\d{1,3}").find(text)?.value?.toIntOrNull()
-                    ?: if (text.isBlank() || text == "—" || text == "-") 0 else -1
+                val raw = node.text().trim()
+                val level = Regex("\\b(\\d{1,3})\\b").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    ?: if (raw.isBlank() || raw == "—" || raw == "-") 0 else -1
                 val row = node.parents().firstOrNull { it.tagName() == "li" }
-                val icon = row?.selectFirst("img")?.let { it.absUrl("src") }?.takeIf { it.startsWith("http") }
+                val iconNode = row?.selectFirst("img.js__tooltip, img")
+                val icon = iconNode?.let { it.absUrl("src").ifBlank { it.absUrl("data-src") } }
+                    ?.takeIf { it.startsWith("http") }
                 LodestoneJob(selector.label, level, icon)
             }
         }
@@ -229,34 +232,40 @@ object LodestoneRepository {
 
 
     private fun parseGear(doc: Document): List<LodestoneGear> {
-        // Lodestone's gear tooltip selectors are document-level selectors.
-        // Querying them relative to the slot element with a leading ">" caused
-        // Jsoup to return no matches, which is why the equipment tab stayed empty.
+        // Gearset data is embedded in the main character profile page (not a
+        // separate /gearset endpoint). Use the maintained selectors first.
         return gearSlots.mapIndexedNotNull { index, slot ->
             val slotRoot = doc.selectFirst(".icon-c--$index") ?: return@mapIndexedNotNull null
-            val tooltipPrefix = ".icon-c--$index > .db-tooltip > div:nth-child(1) > div:nth-child(1)"
-            val nameSelector = if (index == 13) {
+            val tooltip = slotRoot.selectFirst(":scope > .db-tooltip")
+                ?: slotRoot.selectFirst(".db-tooltip")
+
+            val officialNameSelector = if (index == 13) {
                 ".icon-c--13 > div:nth-child(3) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
             } else {
-                "$tooltipPrefix > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
+                ".icon-c--$index > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
             }
-            val name = doc.selectFirst(nameSelector)?.text()?.trim()
-                ?.takeIf { it.isNotBlank() }
-                ?: slotRoot.select("h2").lastOrNull()?.text()?.trim()?.takeIf { it.isNotBlank() }
+            val nameNode = doc.selectFirst(officialNameSelector)
+                ?: tooltip?.select("h2")?.lastOrNull()
+                ?: slotRoot.select("h2").lastOrNull()
+            val name = nameNode?.text()?.trim()?.takeIf { it.isNotBlank() }
                 ?: return@mapIndexedNotNull null
 
-            val levelSelector = "$tooltipPrefix > div:nth-child(3)"
-            val levelText = doc.selectFirst(levelSelector)?.text().orEmpty()
+            val levelNode = doc.selectFirst(".icon-c--$index > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(3)")
+            val levelText = levelNode?.text().orEmpty()
             val itemLevel = Regex("(\\d{1,4})").find(levelText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: tooltip?.select("div")?.asSequence()
+                    ?.map { it.text().trim() }
+                    ?.firstOrNull { it.matches(Regex("(?:IL|ILVL|iLvl|Niveau d'objet)?\\s*\\d{2,4}", RegexOption.IGNORE_CASE)) }
+                    ?.let { Regex("\\d{2,4}").find(it)?.value?.toIntOrNull() }
 
-            val icon = slotRoot.selectFirst("img")?.let { image ->
-                image.absUrl("src").takeIf { it.startsWith("http") }
-                    ?: image.absUrl("data-src").takeIf { it.startsWith("http") }
+            val image = slotRoot.selectFirst("img")
+            val icon = image?.let {
+                it.absUrl("src").takeIf { url -> url.startsWith("http") }
+                    ?: it.absUrl("data-src").takeIf { url -> url.startsWith("http") }
             }
             LodestoneGear(slot, name, itemLevel, icon)
         }
     }
-
 
     suspend fun loadNews(): List<LodestoneNews> = withContext(Dispatchers.IO) {
         val body = connect(NEWS).ignoreContentType(true).execute().body()
