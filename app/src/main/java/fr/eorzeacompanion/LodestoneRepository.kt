@@ -4,12 +4,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import java.net.URLEncoder
 
 data class LodestoneCharacter(
     val id: String,
     val name: String,
     val world: String,
+    val dataCenter: String?,
     val avatar: String?,
     val profileUrl: String
 )
@@ -27,6 +29,7 @@ data class LodestoneProfile(
     val id: String,
     val name: String,
     val world: String,
+    val dataCenter: String?,
     val avatar: String?,
     val banner: String?,
     val description: String,
@@ -36,7 +39,10 @@ data class LodestoneProfile(
     val freeCompany: String? = null,
     val activeJob: String? = null,
     val activeLevel: Int? = null,
-    val grandCompany: String? = null
+    val grandCompany: String? = null,
+    val raceClanGender: String? = null,
+    val nameday: String? = null,
+    val title: String? = null
 ) {
     val averageItemLevel: Int?
         get() {
@@ -52,30 +58,100 @@ data class LodestoneNews(
     val summary: String
 )
 
+private data class JobSelector(val label: String, val selector: String)
+
 object LodestoneRepository {
     private const val BASE = "https://eu.finalfantasyxiv.com"
     private const val NEWS = "https://lodestonenews.com/news/topics?locale=fr&limit=20"
-    private const val AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36"
+    private const val AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 10_15_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.1.1 Mobile/15E148 Safari/604.1"
+
+    private val jobSelectors = linkedMapOf(
+        "PALADIN" to JobSelector("Paladin", ".character__content > div:nth-child(2) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(1) > div:nth-child(2)"),
+        "WARRIOR" to JobSelector("Guerrier", ".character__content > div:nth-child(2) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(2) > div:nth-child(2)"),
+        "DARKKNIGHT" to JobSelector("Chevalier noir", ".character__content > div:nth-child(2) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(3) > div:nth-child(2)"),
+        "GUNBREAKER" to JobSelector("Pistosabreur", ".character__content > div:nth-child(2) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(4) > div:nth-child(2)"),
+        "WHITEMAGE" to JobSelector("Mage blanc", ".character__content > div:nth-child(2) > div:nth-child(2) > ul:nth-child(2) > li:nth-child(1) > div:nth-child(2)"),
+        "SCHOLAR" to JobSelector("Érudit", ".character__content > div:nth-child(2) > div:nth-child(2) > ul:nth-child(2) > li:nth-child(2) > div:nth-child(2)"),
+        "ASTROLOGIAN" to JobSelector("Astromancien", ".character__content > div:nth-child(2) > div:nth-child(2) > ul:nth-child(2) > li:nth-child(3) > div:nth-child(2)"),
+        "SAGE" to JobSelector("Sage", ".character__content > div:nth-child(2) > div:nth-child(2) > ul:nth-child(2) > li:nth-child(4) > div:nth-child(2)"),
+        "MONK" to JobSelector("Moine", "div.clearfix:nth-child(3) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(1) > div:nth-child(2)"),
+        "DRAGOON" to JobSelector("Chevalier dragon", "div.clearfix:nth-child(3) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(2) > div:nth-child(2)"),
+        "NINJA" to JobSelector("Ninja", "div.clearfix:nth-child(3) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(3) > div:nth-child(2)"),
+        "SAMURAI" to JobSelector("Samouraï", "div.clearfix:nth-child(3) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(4) > div:nth-child(2)"),
+        "REAPER" to JobSelector("Faucheur", "div.clearfix:nth-child(3) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(5) > div:nth-child(2)"),
+        "VIPER" to JobSelector("Rôdeur", "div.clearfix:nth-child(3) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(6) > div:nth-child(2)"),
+        "BEASTMASTER" to JobSelector("Maître bestial", "div.clearfix:nth-child(3) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(7) > div:nth-child(2)"),
+        "BARD" to JobSelector("Barde", "div.clearfix:nth-child(3) > div:nth-child(2) > ul:nth-child(2) > li:nth-child(1) > div:nth-child(2)"),
+        "MACHINIST" to JobSelector("Machiniste", "div.clearfix:nth-child(3) > div:nth-child(2) > ul:nth-child(2) > li:nth-child(2) > div:nth-child(2)"),
+        "DANCER" to JobSelector("Danseur", "div.clearfix:nth-child(3) > div:nth-child(2) > ul:nth-child(2) > li:nth-child(3) > div:nth-child(2)"),
+        "BLACKMAGE" to JobSelector("Mage noir", "ul.character__job:nth-child(4) > li:nth-child(1) > div:nth-child(2)"),
+        "SUMMONER" to JobSelector("Invocateur", "ul.character__job:nth-child(4) > li:nth-child(2) > div:nth-child(2)"),
+        "REDMAGE" to JobSelector("Mage rouge", "ul.character__job:nth-child(4) > li:nth-child(3) > div:nth-child(2)"),
+        "PICTOMANCER" to JobSelector("Pictomancien", "ul.character__job:nth-child(4) > li:nth-child(4) > div:nth-child(2)"),
+        "BLUEMAGE" to JobSelector("Mage bleu", "ul.character__job:nth-child(4) > li:nth-child(5) > div:nth-child(2)"),
+        "CARPENTER" to JobSelector("Menuisier", "div.clearfix:nth-child(5) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(1) > div:nth-child(2)"),
+        "BLACKSMITH" to JobSelector("Forgeron", "div.clearfix:nth-child(5) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(2) > div:nth-child(2)"),
+        "ARMORER" to JobSelector("Armurier", "div.clearfix:nth-child(5) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(3) > div:nth-child(2)"),
+        "GOLDSMITH" to JobSelector("Orfèvre", "div.clearfix:nth-child(5) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(4) > div:nth-child(2)"),
+        "LEATHERWORKER" to JobSelector("Tanneur", "div.clearfix:nth-child(5) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(5) > div:nth-child(2)"),
+        "WEAVER" to JobSelector("Couturier", "div.clearfix:nth-child(5) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(6) > div:nth-child(2)"),
+        "ALCHEMIST" to JobSelector("Alchimiste", "div.clearfix:nth-child(5) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(7) > div:nth-child(2)"),
+        "CULINARIAN" to JobSelector("Cuisinier", "div.clearfix:nth-child(5) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(8) > div:nth-child(2)"),
+        "MINER" to JobSelector("Mineur", "div.clearfix:nth-child(5) > div:nth-child(2) > ul:nth-child(2) > li:nth-child(1) > div:nth-child(2)"),
+        "BOTANIST" to JobSelector("Botaniste", "div.clearfix:nth-child(5) > div:nth-child(2) > ul:nth-child(2) > li:nth-child(2) > div:nth-child(2)"),
+        "FISHER" to JobSelector("Pêcheur", "div.clearfix:nth-child(5) > div:nth-child(2) > ul:nth-child(2) > li:nth-child(3) > div:nth-child(2)")
+    )
+
+    private val gearSlots = listOf(
+        "Arme principale", "Arme secondaire", "Tête", "Torse", "Mains", "Taille",
+        "Jambes", "Pieds", "Boucles d'oreilles", "Collier", "Bracelets", "Bague 1", "Bague 2", "Cristal de job"
+    )
 
     private fun connect(url: String) = Jsoup.connect(url)
         .userAgent(AGENT)
         .header("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.8")
         .timeout(25000)
+        .maxBodySize(5 * 1024 * 1024)
+
+    private fun absoluteImage(doc: Document, selector: String): String? =
+        doc.selectFirst(selector)?.let { node ->
+            node.absUrl("src").takeIf { it.startsWith("http") }
+                ?: node.absUrl("data-src").takeIf { it.startsWith("http") }
+        }
 
     suspend fun searchCharacters(name: String, world: String): List<LodestoneCharacter> = withContext(Dispatchers.IO) {
+        require(name.trim().length >= 2) { "Saisis au moins deux caractères." }
         val query = URLEncoder.encode(name.trim(), "UTF-8")
         val server = URLEncoder.encode(world.trim(), "UTF-8")
         val doc = connect("$BASE/lodestone/character/?q=$query&worldname=$server&search_type=character").get()
+        val entries = doc.select("div.entry")
         val found = LinkedHashMap<String, LodestoneCharacter>()
-        doc.select("a[href*=/lodestone/character/]").forEach { link ->
-            val href = link.absUrl("href").substringBefore("?")
-            val match = Regex("/lodestone/character/(\\d+)/?").find(href) ?: return@forEach
-            val id = match.groupValues[1]
-            val nameNode = link.selectFirst(".entry__name, .character__name, .name")
-            val text = (nameNode?.text() ?: link.text()).trim().ifBlank { link.attr("title") }
-            if (text.isNotBlank() && !found.containsKey(id)) {
-                val image = link.selectFirst("img")?.absUrl("src")
-                found[id] = LodestoneCharacter(id, text, world, image, "$BASE/lodestone/character/$id/")
+        entries.forEach { entry ->
+            val href = entry.selectFirst("a.entry__link")?.absUrl("href")
+                ?: entry.selectFirst("a[href*=/lodestone/character/]")?.absUrl("href")
+                ?: return@forEach
+            val id = Regex("/lodestone/character/(\\d+)/?").find(href)?.groupValues?.getOrNull(1)
+                ?: return@forEach
+            val charName = entry.selectFirst(".entry__name")?.text()?.trim()
+                ?: entry.selectFirst("a.entry__link")?.text()?.trim()
+                ?: return@forEach
+            val worldText = entry.selectFirst(".entry__world")?.text()?.trim().orEmpty()
+            val parsedWorld = Regex("^(.+?)\\s+\\[([^]]+)]").find(worldText)
+            val actualWorld = parsedWorld?.groupValues?.getOrNull(1)?.trim().orEmpty().ifBlank { world }
+            val dc = parsedWorld?.groupValues?.getOrNull(2)?.trim()
+            val avatar = absoluteImage(entry, ".entry__chara__face > img")
+            found[id] = LodestoneCharacter(id, charName, actualWorld, dc, avatar, "$BASE/lodestone/character/$id/")
+        }
+        // Fallback for minor Lodestone markup variations.
+        if (found.isEmpty()) {
+            doc.select("a[href*=/lodestone/character/]").forEach { link ->
+                val href = link.absUrl("href").substringBefore("?")
+                val id = Regex("/lodestone/character/(\\d+)/?").find(href)?.groupValues?.getOrNull(1)
+                    ?: return@forEach
+                val charName = link.selectFirst(".entry__name")?.text()?.trim()
+                    ?: link.text().trim().takeIf { it.isNotBlank() }
+                    ?: return@forEach
+                found.putIfAbsent(id, LodestoneCharacter(id, charName, world, null, link.selectFirst("img")?.absUrl("src"), "$BASE/lodestone/character/$id/"))
             }
         }
         found.values.take(20)
@@ -83,29 +159,37 @@ object LodestoneRepository {
 
     suspend fun loadProfile(character: LodestoneCharacter): LodestoneProfile = withContext(Dispatchers.IO) {
         val doc = connect(character.profileUrl).get()
-        val name = doc.selectFirst(".frame__chara__name")?.text()
+        val name = doc.selectFirst("div.frame__chara__box:nth-child(2) > .frame__chara__name")?.text()
+            ?: doc.selectFirst(".frame__chara__name")?.text()
             ?: doc.selectFirst("meta[property=og:title]")?.attr("content")?.substringBefore(" |")
-            ?: doc.selectFirst("h1")?.text()
             ?: character.name
-        val avatar = doc.selectFirst(".frame__chara__face img")?.absUrl("src")
-            ?: doc.selectFirst("meta[property=og:image]")?.attr("content")
+        val avatar = absoluteImage(doc, ".frame__chara__face > img") 
+            ?: doc.selectFirst("meta[property=og:image]")?.attr("content")?.takeIf { it.startsWith("http") }
             ?: character.avatar
-        val portrait = doc.selectFirst(".js__image_popup img")?.absUrl("src") ?: avatar
+        val portrait = absoluteImage(doc, ".js__image_popup > img") ?: avatar
         val worldText = doc.selectFirst("p.frame__chara__world")?.text().orEmpty()
-        val world = Regex("^(.+?)\\s+\\[")
-            .find(worldText)?.groupValues?.getOrNull(1)?.trim() ?: character.world
+        val worldMatch = Regex("^(.+?)\\s+\\[([^]]+)]").find(worldText)
+        val world = worldMatch?.groupValues?.getOrNull(1)?.trim() ?: character.world
+        val dc = worldMatch?.groupValues?.getOrNull(2)?.trim() ?: character.dataCenter
         val description = doc.selectFirst(".character__selfintroduction")?.text()
             ?: doc.selectFirst("meta[name=description]")?.attr("content").orEmpty()
-        val freeCompany = doc.selectFirst(".character__freecompany__name h4 a")?.text()?.trim()?.takeIf { it.isNotBlank() }
-        val grandCompany = doc.select("div.character-block").firstOrNull { it.text().contains("/") }?.text()?.trim()
-        val activeJob = doc.selectFirst(".character__class__data")?.text()?.replace(Regex("\\s+"), " ")?.trim()
-        val activeLevel = Regex("LEVEL\\s+(\\d+)", RegexOption.IGNORE_CASE).find(activeJob.orEmpty())?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val freeCompany = doc.selectFirst(".character__freecompany__name > h4:nth-child(2) > a:nth-child(1)")?.text()?.trim()?.takeIf { it.isNotBlank() }
+        val grandCompany = doc.selectFirst("div.character-block:nth-child(4) > div:nth-child(2) > p:nth-child(2)")?.text()?.trim()?.takeIf { it.isNotBlank() }
+        val activeJobNode = doc.selectFirst(".character__class_icon > img:nth-child(1)")
+        val activeJob = (activeJobNode?.attr("alt")?.takeIf { it.isNotBlank() }
+            ?: activeJobNode?.attr("data-tooltip")?.takeIf { it.isNotBlank() })
+        val activeLevelText = doc.selectFirst(".character__class__data > p:nth-child(1)")?.text().orEmpty()
+        val activeLevel = Regex("(\\d+)").find(activeLevelText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val raceClanGender = doc.selectFirst("div.character-block:nth-child(1) > div:nth-child(2) > p:nth-child(2)")?.text()?.trim()
+        val nameday = doc.selectFirst(".character-block__birth")?.text()?.trim()
+        val title = doc.selectFirst(".frame__chara__title")?.text()?.trim()
         val jobs = loadJobs(character.profileUrl)
         val gear = parseGear(doc)
         LodestoneProfile(
             id = character.id,
             name = name.trim(),
             world = world,
+            dataCenter = dc,
             avatar = avatar,
             banner = portrait,
             description = description.trim(),
@@ -113,67 +197,62 @@ object LodestoneRepository {
             jobs = jobs,
             gear = gear,
             freeCompany = freeCompany,
-            activeJob = activeJob?.replace(Regex("LEVEL.*", RegexOption.IGNORE_CASE), "")?.trim()?.takeIf { it.isNotBlank() },
+            activeJob = activeJob,
             activeLevel = activeLevel,
-            grandCompany = grandCompany
+            grandCompany = grandCompany,
+            raceClanGender = raceClanGender,
+            nameday = nameday,
+            title = title
         )
     }
 
     private suspend fun loadJobs(profileUrl: String): List<LodestoneJob> = withContext(Dispatchers.IO) {
         val url = profileUrl.trimEnd('/') + "/class_job/"
         val doc = runCatching { connect(url).get() }.getOrNull() ?: return@withContext emptyList()
-        val results = LinkedHashMap<String, LodestoneJob>()
-        val rows = doc.select(".character__job li, .character__job__list li, li.character__job")
-        rows.forEach { row ->
-            val rowText = row.text().replace(Regex("\\s+"), " ").trim()
-            val level = row.select("div").getOrNull(1)?.text()?.trim()?.toIntOrNull()
-                ?: Regex("(?:NIVEAU|LEVEL)\\s*(\\d+)", RegexOption.IGNORE_CASE).find(rowText)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("\\b(\\d{1,3})\\b").find(rowText)?.groupValues?.getOrNull(1)?.toIntOrNull()
-            val icon = row.selectFirst("img")?.absUrl("src")
-            val name = row.selectFirst("[class*=name], a")?.text()?.trim()
-                ?: row.selectFirst("img")?.attr("alt")?.takeIf { it.isNotBlank() }
-                ?: rowText.replace(Regex("\\b\\d{1,3}\\b"), "").trim()
-            if (!name.isNullOrBlank() && level != null && level in 1..100) {
-                results[name] = LodestoneJob(name, level, icon)
-            }
+        jobSelectors.mapNotNull { (_, selector) ->
+            val node = doc.selectFirst(selector.selector) ?: return@mapNotNull null
+            val level = node.text().trim().toIntOrNull() ?: return@mapNotNull null
+            if (level !in 1..999) return@mapNotNull null
+            val row = node.parents().firstOrNull { it.tagName() == "li" }
+            val icon = row?.selectFirst("img")?.let { it.absUrl("src") }?.takeIf { it.startsWith("http") }
+            LodestoneJob(selector.label, level, icon)
         }
-        results.values.toList()
     }
 
-    private fun parseGear(doc: org.jsoup.nodes.Document): List<LodestoneGear> {
-        val slots = listOf(
-            "Arme principale", "Arme secondaire", "Tête", "Torse", "Mains", "Taille",
-            "Jambes", "Pieds", "Boucles d'oreilles", "Collier", "Bracelet", "Bague 1", "Bague 2"
-        )
-        return slots.mapIndexedNotNull { index, slot ->
-            val node = doc.selectFirst(".icon-c--$index") ?: return@mapIndexedNotNull null
-            val tooltip = node.selectFirst(".db-tooltip") ?: node
-            val itemName = tooltip.selectFirst("h2")?.text()?.trim()
+    private fun parseGear(doc: Document): List<LodestoneGear> {
+        return gearSlots.mapIndexedNotNull { index, slot ->
+            val root = doc.selectFirst(".icon-c--$index") ?: return@mapIndexedNotNull null
+            val tooltip = root.selectFirst(".db-tooltip") ?: return@mapIndexedNotNull null
+            val name = tooltip.selectFirst("h2")?.text()?.trim()
                 ?: tooltip.selectFirst("[class*=name]")?.text()?.trim()
-            val tooltipText = tooltip.text()
-            val ilvl = Regex("(?:IL|Item Level|Item Level:)\\s*(\\d+)", RegexOption.IGNORE_CASE)
-                .find(tooltipText)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("\\b(\\d{2,3})\\b").find(tooltipText)?.groupValues?.getOrNull(1)?.toIntOrNull()
-            val icon = node.selectFirst("img")?.absUrl("src")
-            if (itemName.isNullOrBlank()) null else LodestoneGear(slot, itemName, ilvl, icon)
+                ?: return@mapIndexedNotNull null
+            val ilvlText = root.selectFirst(".db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(3)")?.text().orEmpty()
+            val itemLevel = Regex("\\d+").find(ilvlText)?.value?.toIntOrNull()
+            val icon = root.selectFirst("img")?.let { it.absUrl("src") }?.takeIf { it.startsWith("http") }
+            LodestoneGear(slot, name, itemLevel, icon)
         }
     }
 
     suspend fun loadNews(): List<LodestoneNews> = withContext(Dispatchers.IO) {
         val body = connect(NEWS).ignoreContentType(true).execute().body()
-        val array = runCatching { JSONArray(body) }.getOrElse {
-            val root = org.json.JSONObject(body)
-            root.optJSONArray("topics") ?: root.optJSONArray("results") ?: JSONArray()
-        }
+        val root = runCatching { org.json.JSONObject(body) }.getOrNull()
+        val array = runCatching { JSONArray(body) }.getOrNull()
+            ?: root?.optJSONArray("topics")
+            ?: root?.optJSONArray("results")
+            ?: root?.optJSONArray("data")
+            ?: JSONArray()
         (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val title = item.optString("title").ifBlank { item.optString("name") }
-            val rawUrl = item.optString("url")
+            val rawUrl = item.optString("url").ifBlank { item.optString("link") }
             if (title.isBlank() || rawUrl.isBlank()) return@mapNotNull null
             val url = if (rawUrl.startsWith("http")) rawUrl else "$BASE$rawUrl"
-            LodestoneNews(title, url.replace("http://", "https://"),
-                item.optString("date").ifBlank { item.optString("published_at") },
-                item.optString("description").ifBlank { item.optString("summary") })
+            LodestoneNews(
+                title,
+                url.replace("http://", "https://"),
+                item.optString("date").ifBlank { item.optString("published_at") }.ifBlank { item.optString("created_at") },
+                item.optString("description").ifBlank { item.optString("summary") }.ifBlank { item.optString("body") }
+            )
         }
     }
 }
