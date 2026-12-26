@@ -41,6 +41,58 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+
+private fun profileToJson(profile: LodestoneProfile): String {
+    val jobs = org.json.JSONArray()
+    profile.jobs.forEach { job ->
+        jobs.put(org.json.JSONObject().put("name", job.name).put("level", job.level).put("icon", job.icon))
+    }
+    val gear = org.json.JSONArray()
+    profile.gear.forEach { item ->
+        gear.put(org.json.JSONObject().put("slot", item.slot).put("name", item.name)
+            .put("itemLevel", item.itemLevel).put("icon", item.icon))
+    }
+    return org.json.JSONObject()
+        .put("id", profile.id).put("name", profile.name).put("world", profile.world)
+        .put("dataCenter", profile.dataCenter).put("avatar", profile.avatar).put("banner", profile.banner)
+        .put("description", profile.description).put("profileUrl", profile.profileUrl)
+        .put("jobs", jobs).put("gear", gear).put("freeCompany", profile.freeCompany)
+        .put("activeJob", profile.activeJob).put("activeLevel", profile.activeLevel)
+        .put("grandCompany", profile.grandCompany).put("raceClanGender", profile.raceClanGender)
+        .put("nameday", profile.nameday).put("title", profile.title).toString()
+}
+
+private fun profileFromJson(json: String): LodestoneProfile? = try {
+    val obj = org.json.JSONObject(json)
+    val jobsJson = obj.optJSONArray("jobs") ?: org.json.JSONArray()
+    val gearJson = obj.optJSONArray("gear") ?: org.json.JSONArray()
+    val jobs = (0 until jobsJson.length()).mapNotNull { i ->
+        jobsJson.optJSONObject(i)?.let { LodestoneJob(it.optString("name"), it.optInt("level"), it.optString("icon").takeIf(String::isNotBlank)) }
+    }
+    val gear = (0 until gearJson.length()).mapNotNull { i ->
+        gearJson.optJSONObject(i)?.let { item ->
+            LodestoneGear(item.optString("slot"), item.optString("name"),
+                if (item.isNull("itemLevel")) null else item.optInt("itemLevel"),
+                item.optString("icon").takeIf(String::isNotBlank))
+        }
+    }
+    LodestoneProfile(
+        id = obj.getString("id"), name = obj.getString("name"), world = obj.optString("world"),
+        dataCenter = obj.optString("dataCenter").takeIf(String::isNotBlank),
+        avatar = obj.optString("avatar").takeIf(String::isNotBlank),
+        banner = obj.optString("banner").takeIf(String::isNotBlank),
+        description = obj.optString("description"), profileUrl = obj.optString("profileUrl"),
+        jobs = jobs, gear = gear,
+        freeCompany = obj.optString("freeCompany").takeIf(String::isNotBlank),
+        activeJob = obj.optString("activeJob").takeIf(String::isNotBlank),
+        activeLevel = if (obj.isNull("activeLevel")) null else obj.optInt("activeLevel"),
+        grandCompany = obj.optString("grandCompany").takeIf(String::isNotBlank),
+        raceClanGender = obj.optString("raceClanGender").takeIf(String::isNotBlank),
+        nameday = obj.optString("nameday").takeIf(String::isNotBlank),
+        title = obj.optString("title").takeIf(String::isNotBlank)
+    )
+} catch (_: Exception) { null }
+
 private data class Gear(val slot: String, val item: String, val level: Int, val symbol: String)
 
 @Composable
@@ -64,21 +116,28 @@ fun EorzeaApp() {
     LaunchedEffect(Unit) {
         val savedId = prefs.getString("character_id", null)
         if (!savedId.isNullOrBlank()) {
-            searching = true
+            val cached = prefs.getString("character_profile_json", null)?.let(::profileFromJson)
+            if (cached != null) selectedProfile = cached
             val savedCharacter = LodestoneCharacter(
                 id = savedId,
-                name = prefs.getString("character_name", "") ?: "",
-                world = prefs.getString("character_world", "Ragnarok") ?: "Ragnarok",
-                dataCenter = prefs.getString("character_dc", "Chaos"),
-                avatar = prefs.getString("character_avatar", null),
-                profileUrl = prefs.getString("character_url", "https://eu.finalfantasyxiv.com/lodestone/character/$savedId/") ?: "https://eu.finalfantasyxiv.com/lodestone/character/$savedId/"
+                name = prefs.getString("character_name", cached?.name ?: "") ?: "",
+                world = prefs.getString("character_world", cached?.world ?: "Ragnarok") ?: "Ragnarok",
+                dataCenter = prefs.getString("character_dc", cached?.dataCenter ?: "Chaos"),
+                avatar = prefs.getString("character_avatar", cached?.avatar),
+                profileUrl = prefs.getString("character_url", cached?.profileUrl ?: "https://eu.finalfantasyxiv.com/lodestone/character/$savedId/") ?: "https://eu.finalfantasyxiv.com/lodestone/character/$savedId/"
             )
             name = savedCharacter.name
             world = savedCharacter.world
             dataCenter = savedCharacter.dataCenter ?: "Chaos"
-            try { selectedProfile = LodestoneRepository.loadProfile(savedCharacter) }
-            catch (_: Exception) { searchError = "Le personnage mémorisé n'a pas pu être actualisé. Tu peux relancer la recherche." }
-            finally { searching = false }
+            // Show the saved profile immediately; refresh it quietly in the background.
+            try {
+                val refreshed = LodestoneRepository.loadProfile(savedCharacter)
+                selectedProfile = refreshed
+                prefs.edit().putString("character_profile_json", profileToJson(refreshed)).apply()
+                searchError = null
+            } catch (_: Exception) {
+                if (cached == null) searchError = "Le personnage mémorisé n'a pas pu être actualisé. Vérifie ta connexion."
+            }
         }
         try { news = LodestoneRepository.loadNews() }
         catch (_: Exception) { newsError = "Impossible de charger les actualités pour le moment." }
@@ -142,7 +201,9 @@ fun EorzeaApp() {
                                             .apply()
                                         scope.launch {
                                             try {
-                                                selectedProfile = LodestoneRepository.loadProfile(candidate)
+                                                val loaded = LodestoneRepository.loadProfile(candidate)
+                                                selectedProfile = loaded
+                                                prefs.edit().putString("character_profile_json", profileToJson(loaded)).apply()
                                                 matches = emptyList()
                                                 searchError = null
                                             } catch (_: Exception) { searchError = "Impossible de lire ce profil Lodestone." }
