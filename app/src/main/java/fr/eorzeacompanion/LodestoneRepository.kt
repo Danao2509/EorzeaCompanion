@@ -210,16 +210,20 @@ object LodestoneRepository {
     private suspend fun loadJobs(profileUrl: String): List<LodestoneJob> = withContext(Dispatchers.IO) {
         val url = profileUrl.trimEnd('/') + "/class_job/"
         val doc = runCatching { connect(url).get() }.getOrNull() ?: return@withContext emptyList()
-        jobSelectors.mapNotNull { (_, selector) ->
-            val node = doc.selectFirst(selector.selector) ?: return@mapNotNull null
-            // Lodestone may render the level as a plain number or as a labelled value.
-            // Lodestone affiche un tiret pour les classes/jobs non débloqués.
-            // On les conserve dans la fiche au lieu de les faire disparaître.
-            val level = Regex("\\d{1,3}").find(node.text().trim())?.value?.toIntOrNull() ?: 0
-            if (level !in 0..999) return@mapNotNull null
-            val row = node.parents().firstOrNull { it.tagName() == "li" }
-            val icon = row?.selectFirst("img")?.let { it.absUrl("src") }?.takeIf { it.startsWith("http") }
-            LodestoneJob(selector.label, level, icon)
+        jobSelectors.map { (_, selector) ->
+            val node = doc.selectFirst(selector.selector)
+            if (node == null) {
+                // Keep every known job in the list even when Lodestone changes
+                // the markup for that row. -1 means data unavailable, not locked.
+                LodestoneJob(selector.label, -1, null)
+            } else {
+                val text = node.text().trim()
+                val level = Regex("\\d{1,3}").find(text)?.value?.toIntOrNull()
+                    ?: if (text.isBlank() || text == "—" || text == "-") 0 else -1
+                val row = node.parents().firstOrNull { it.tagName() == "li" }
+                val icon = row?.selectFirst("img")?.let { it.absUrl("src") }?.takeIf { it.startsWith("http") }
+                LodestoneJob(selector.label, level, icon)
+            }
         }
     }
 
