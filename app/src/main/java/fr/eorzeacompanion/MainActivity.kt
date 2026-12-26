@@ -48,7 +48,6 @@ fun EorzeaApp() {
     var page by remember { mutableStateOf("Personnage") }
     var name by remember { mutableStateOf("") }
     var world by remember { mutableStateOf("Ragnarok") }
-    var searched by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var matches by remember { mutableStateOf<List<LodestoneCharacter>>(emptyList()) }
     var selectedProfile by remember { mutableStateOf<LodestoneProfile?>(null) }
@@ -64,13 +63,6 @@ fun EorzeaApp() {
         finally { newsLoading = false }
     }
     val pages = listOf("Personnage", "Équipement", "Jobs", "Compagnie", "Actus")
-    val gear = listOf(
-        Gear("Arme principale", "Lame de lumière", 730, "⚔"), Gear("Tête", "Couronne de l'aube", 720, "♜"),
-        Gear("Torse", "Cuirasse du crépuscule", 730, "♢"), Gear("Mains", "Gantelets du crépuscule", 720, "◈"),
-        Gear("Jambes", "Jambières du crépuscule", 730, "♧"), Gear("Pieds", "Solerets du crépuscule", 720, "◉"),
-        Gear("Oreilles", "Boucles d'oreilles", 720, "✧"), Gear("Cou", "Collier d'azur", 720, "✧"),
-        Gear("Poignet", "Bracelet d'azur", 720, "✧"), Gear("Bague", "Anneau d'azur", 720, "✧")
-    )
     MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Gold, secondary = Violet, onBackground = Color.White, onSurface = Color.White)) {
         Scaffold(containerColor = Night, bottomBar = {
             NavigationBar(containerColor = Color(0xFF101626)) {
@@ -85,7 +77,6 @@ fun EorzeaApp() {
             Column(Modifier.fillMaxSize().padding(inset).verticalScroll(rememberScrollState())) {
                 Header()
                 SearchBox(name, { name = it }, world, { world = it }) {
-                    searched = true
                     searchError = null
                     selectedProfile = null
                     matches = emptyList()
@@ -133,7 +124,7 @@ fun EorzeaApp() {
                     "Compagnie" -> CompanyScreen(selectedProfile)
                     else -> NewsScreen(news, newsLoading, newsError) { url -> uriHandler.openUri(url) }
                 }
-                if (selectedProfile == null) Text("APERÇU — DONNÉES DE DÉMONSTRATION", color = Gold, fontSize = 9.sp, letterSpacing = 1.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(18.dp))
+                if (selectedProfile == null) Text("AUCUN PERSONNAGE CHARGÉ • DONNÉES NON AFFICHÉES", color = Muted, fontSize = 9.sp, letterSpacing = 0.5.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(18.dp))
             }
         }
     }
@@ -167,7 +158,7 @@ private fun SearchBox(name: String, onName: (String) -> Unit, world: String, onW
                     Icon(Icons.Default.Public, null, tint = Gold); Spacer(Modifier.width(6.dp)); Text(world); Spacer(Modifier.weight(1f)); Icon(Icons.Default.ExpandMore, null)
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    listOf("Ragnarok", "Moogle", "Cerberus", "Louisoix", "Spriggan", "Omega").forEach { w -> DropdownMenuItem(text = { Text(w) }, onClick = { onWorld(w); expanded = false }) }
+                    listOf("Alpha", "Cerberus", "Lich", "Louisoix", "Moogle", "Odin", "Omega", "Phantom", "Phoenix", "Raiden", "Ragnarok", "Sagittarius", "Shiva", "Spriggan", "Twintania", "Zodiark").forEach { w -> DropdownMenuItem(text = { Text(w) }, onClick = { onWorld(w); expanded = false }) }
                 }
             }
             Spacer(Modifier.width(8.dp))
@@ -191,7 +182,7 @@ private fun CharacterScreen(profile: LodestoneProfile?) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(profile?.name ?: "Recherche un personnage", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(profile?.world?.plus("  •  Europe") ?: "Nom et monde requis", color = Muted, fontSize = 12.sp)
+                Text(profile?.world?.plus(profile.dataCenter?.let { "  •  $it" } ?: "  •  Europe") ?: "Nom et monde requis", color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
                 Surface(color = Color(0xFF3B3159), shape = RoundedCornerShape(20.dp)) {
                     Text(if (profile == null) "✦ En attente d'un profil" else "✦ Profil Lodestone public", color = Color(0xFFE0D0FF), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
@@ -208,6 +199,10 @@ private fun CharacterScreen(profile: LodestoneProfile?) {
             Spacer(Modifier.height(12.dp))
             Section("INFORMATIONS DU PERSONNAGE")
             Info("Source", "FINAL FANTASY XIV Lodestone")
+            Info("Centre de données", profile.dataCenter ?: "Non renseigné")
+            Info("Race / clan / genre", profile.raceClanGender ?: "Non renseigné")
+            Info("Anniversaire", profile.nameday ?: "Non renseigné")
+            Info("Titre", profile.title ?: "Aucun titre renseigné")
             Info("Grande compagnie", profile.grandCompany?.take(48)?.ifBlank { "Non renseignée" } ?: "Non renseignée")
             Info("Compagnie libre", profile.freeCompany ?: "Non renseignée")
             Info("Job actif", profile.activeJob ?: "Non renseigné")
@@ -250,7 +245,7 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
             Text("Recherche un personnage pour afficher son équipement réel.", color = Muted, fontSize = 12.sp)
         } else {
             Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column { Text("NIVEAU D’OBJET MOYEN", color = Muted, fontSize = 10.sp); Text(profile.averageItemLevel?.toString() ?: "—", color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+                Column { Text("ILVL MOYEN ESTIMÉ", color = Muted, fontSize = 10.sp); Text(profile.averageItemLevel?.toString() ?: "—", color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
                 Column(horizontalAlignment = Alignment.End) { Text("PERSONNAGE", color = Muted, fontSize = 10.sp); Text(profile.name, color = Color.White, fontSize = 13.sp) }
             }
             Section("ÉQUIPEMENT PORTÉ")
@@ -303,7 +298,7 @@ private fun CompanyScreen(profile: LodestoneProfile?) {
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("✥", color = Gold, fontSize = 42.sp)
             Text(profile?.freeCompany ?: "Aucune compagnie renseignée", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text(profile?.world?.plus("  •  Europe") ?: "Serveur inconnu", color = Muted, fontSize = 12.sp)
+            Text(profile?.world?.plus(profile.dataCenter?.let { "  •  $it" } ?: "  •  Europe") ?: "Serveur inconnu", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp)); Text("Compagnie libre", color = Violet, fontSize = 12.sp)
         }
         Section("INFORMATIONS")
@@ -312,6 +307,7 @@ private fun CompanyScreen(profile: LodestoneProfile?) {
             Info("Compagnie libre", profile.freeCompany ?: "Non renseignée sur le profil")
             Info("Grande compagnie", profile.grandCompany ?: "Non renseignée")
             Info("Monde", profile.world)
+            Info("Centre de données", profile.dataCenter ?: "Non renseigné")
         }
     }
 }
