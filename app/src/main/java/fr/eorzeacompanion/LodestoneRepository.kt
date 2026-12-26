@@ -222,27 +222,27 @@ object LodestoneRepository {
         }
     }
 
+
     private fun parseGear(doc: Document): List<LodestoneGear> {
         return gearSlots.mapIndexedNotNull { index, slot ->
-            val slotRoot = doc.select("[class*=icon-c--$index]").firstOrNull()
-                ?: return@mapIndexedNotNull null
-            val tooltip = slotRoot.selectFirst(".db-tooltip")
-                ?: doc.selectFirst(".icon-c--$index .db-tooltip")
-            val name = tooltip?.select("h2")?.map { it.text().trim() }?.firstOrNull { it.isNotBlank() }
-                ?: return@mapIndexedNotNull null
-            val levelSelector = ".icon-c--$index > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(3)"
-            val levelNode = doc.selectFirst(levelSelector) ?: tooltip?.select("div")?.firstOrNull { node ->
-                val text = node.text().lowercase()
-                text.contains("ilvl") || text.contains("niveau d'objet") || text.contains("niveau objet")
+            val rootSelector = ".icon-c--$index"
+            val nameSelector = if (index == 13) {
+                "$rootSelector > div:nth-child(3) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
+            } else {
+                "$rootSelector > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
             }
-            val itemLevel = Regex("\\d{1,4}").find(levelNode?.text().orEmpty())?.value?.toIntOrNull()
-            val icon = slotRoot.selectFirst("img")?.let { image ->
+            val name = doc.selectFirst(nameSelector)?.text()?.trim()?.takeIf { it.isNotBlank() }
+                ?: return@mapIndexedNotNull null
+            val levelSelector = "$rootSelector > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(3)"
+            val itemLevel = Regex("\\d{1,4}").find(doc.selectFirst(levelSelector)?.text().orEmpty())?.value?.toIntOrNull()
+            val icon = doc.selectFirst("$rootSelector img")?.let { image ->
                 image.absUrl("src").takeIf { it.startsWith("http") }
                     ?: image.absUrl("data-src").takeIf { it.startsWith("http") }
             }
             LodestoneGear(slot, name, itemLevel, icon)
         }
     }
+
     suspend fun loadNews(): List<LodestoneNews> = withContext(Dispatchers.IO) {
         val body = connect(NEWS).ignoreContentType(true).execute().body()
         val root = runCatching { org.json.JSONObject(body) }.getOrNull()
