@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalUriHandler
 import kotlinx.coroutines.launch
@@ -126,12 +128,12 @@ fun EorzeaApp() {
                 }
                 when (page) {
                     "Personnage" -> CharacterScreen(selectedProfile)
-                    "Équipement" -> EquipmentScreen(gear)
-                    "Jobs" -> JobsScreen()
-                    "Compagnie" -> CompanyScreen()
+                    "Équipement" -> EquipmentScreen(selectedProfile)
+                    "Jobs" -> JobsScreen(selectedProfile)
+                    "Compagnie" -> CompanyScreen(selectedProfile)
                     else -> NewsScreen(news, newsLoading, newsError) { url -> uriHandler.openUri(url) }
                 }
-                Text("APERÇU — PERSONNAGE FICTIF DE DÉMONSTRATION", color = Gold, fontSize = 9.sp, letterSpacing = 1.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(18.dp))
+                if (selectedProfile == null) Text("APERÇU — DONNÉES DE DÉMONSTRATION", color = Gold, fontSize = 9.sp, letterSpacing = 1.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(18.dp))
             }
         }
     }
@@ -182,30 +184,38 @@ private fun CharacterScreen(profile: LodestoneProfile?) {
         Spacer(Modifier.height(15.dp))
         Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.linearGradient(listOf(Color(0xFF293451), Color(0xFF171A30), Color(0xFF38294B))), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(100.dp).background(Brush.linearGradient(listOf(Color(0xFF6D5B91), Color(0xFF26334F))), CircleShape), contentAlignment = Alignment.Center) { Text("⚔", fontSize = 52.sp, color = Gold) }
+                if (!profile?.avatar.isNullOrBlank()) {
+                    AsyncImage(model = profile?.avatar, contentDescription = "Portrait Lodestone", modifier = Modifier.size(100.dp).background(Panel2, CircleShape), contentScale = ContentScale.Crop)
+                } else {
+                    Box(Modifier.size(100.dp).background(Brush.linearGradient(listOf(Color(0xFF6D5B91), Color(0xFF26334F))), CircleShape), contentAlignment = Alignment.Center) { Text("⚔", fontSize = 52.sp, color = Gold) }
+                }
                 Spacer(Modifier.height(10.dp))
-                Text(profile?.name ?: "Aelys Moonwhisper", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(profile?.world?.plus("  •  Europe") ?: "Ragnarok  •  Chaos", color = Muted, fontSize = 12.sp)
+                Text(profile?.name ?: "Recherche un personnage", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(profile?.world?.plus("  •  Europe") ?: "Nom et monde requis", color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
-                Surface(color = Color(0xFF3B3159), shape = RoundedCornerShape(20.dp)) { Text(if (profile == null) "✦ Profil de démonstration" else "✦ Profil Lodestone public", color = Color(0xFFE0D0FF), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
+                Surface(color = Color(0xFF3B3159), shape = RoundedCornerShape(20.dp)) {
+                    Text(if (profile == null) "✦ En attente d'un profil" else "✦ Profil Lodestone public", color = Color(0xFFE0D0FF), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Stat("ILVL", "730", "Équipement", Modifier.weight(1f))
-            Stat("NIVEAU", "100", "Job principal", Modifier.weight(1f))
-            Stat("SOCIÉTÉ", "FC", "Les Veilleurs", Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(12.dp))
-        Section("APERÇU DU PERSONNAGE")
-        Info("Source", if (profile == null) "Démonstration" else "FINAL FANTASY XIV Lodestone")
-        Info("Profil", if (profile == null) "Données fictives" else "Données publiques")
         if (profile != null) {
-            Info("Description", profile.description.take(90))
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Stat("ILVL", profile.averageItemLevel?.toString() ?: "—", "Moyenne équipement", Modifier.weight(1f))
+                Stat("NIVEAU", profile.activeLevel?.toString() ?: "—", profile.activeJob ?: "Job actif", Modifier.weight(1f))
+                Stat("SOCIÉTÉ", if (profile.freeCompany.isNullOrBlank()) "—" else "FC", profile.freeCompany ?: "Non renseignée", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(12.dp))
+            Section("INFORMATIONS DU PERSONNAGE")
+            Info("Source", "FINAL FANTASY XIV Lodestone")
+            Info("Grande compagnie", profile.grandCompany?.take(48)?.ifBlank { "Non renseignée" } ?: "Non renseignée")
+            Info("Compagnie libre", profile.freeCompany ?: "Non renseignée")
+            Info("Job actif", profile.activeJob ?: "Non renseigné")
+            Info("Niveau actif", profile.activeLevel?.toString() ?: "Non renseigné")
+            if (profile.description.isNotBlank()) Info("Présentation", profile.description.take(120))
         } else {
-            Info("Grande compagnie", "Ordre des Deux Vipères")
-            Info("Date de création", "—")
-            Info("Dernière mise à jour", "Démonstration")
+            Section("PROFIL")
+            Text("Recherche un personnage public pour afficher ses informations réelles. Les données de démonstration ont été retirées de cette fiche.", color = Muted, fontSize = 12.sp)
         }
     }
 }
@@ -214,7 +224,7 @@ private fun CharacterScreen(profile: LodestoneProfile?) {
 private fun Stat(label: String, value: String, sub: String, modifier: Modifier) {
     Column(modifier.background(Panel, RoundedCornerShape(13.dp)).padding(11.dp)) {
         Text(label, color = Muted, fontSize = 9.sp); Text(value, color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Text(sub, color = Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(sub, color = Muted, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -226,29 +236,37 @@ private fun Section(label: String) {
 @Composable
 private fun Info(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = Muted, fontSize = 12.sp); Text(value, color = Color.White, fontSize = 12.sp)
+        Text(label, color = Muted, fontSize = 12.sp, modifier = Modifier.weight(0.38f))
+        Text(value, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(0.62f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
     HorizontalDivider(color = Panel2)
 }
 
 @Composable
-private fun EquipmentScreen(gear: List<Gear>) {
+private fun EquipmentScreen(profile: LodestoneProfile?) {
     Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(15.dp))
-        Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column { Text("NIVEAU D’OBJET", color = Muted, fontSize = 10.sp); Text("730", color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
-            Column(horizontalAlignment = Alignment.End) { Text("PALADIN", color = Muted, fontSize = 10.sp); Text("Niveau 100", color = Color.White, fontSize = 15.sp) }
-        }
-        Section("ÉQUIPEMENT PORTÉ")
-        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.height(455.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp), userScrollEnabled = false) {
-            items(gear) { item ->
-                Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).background(Panel2, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { Text(item.symbol, color = Gold, fontSize = 19.sp) }
-                    Spacer(Modifier.width(7.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(item.slot, color = Muted, fontSize = 9.sp, maxLines = 1)
-                        Text(item.item, color = Color.White, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("ILVL " + item.level, color = Gold, fontSize = 9.sp)
+        if (profile == null) {
+            Text("Recherche un personnage pour afficher son équipement réel.", color = Muted, fontSize = 12.sp)
+        } else {
+            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column { Text("NIVEAU D’OBJET MOYEN", color = Muted, fontSize = 10.sp); Text(profile.averageItemLevel?.toString() ?: "—", color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+                Column(horizontalAlignment = Alignment.End) { Text("PERSONNAGE", color = Muted, fontSize = 10.sp); Text(profile.name, color = Color.White, fontSize = 13.sp) }
+            }
+            Section("ÉQUIPEMENT PORTÉ")
+            if (profile.gear.isEmpty()) {
+                Text("Le Lodestone ne fournit pas de détail d'équipement lisible pour ce profil.", color = Muted, fontSize = 12.sp)
+            } else {
+                profile.gear.forEach { item ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Panel, RoundedCornerShape(12.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!item.icon.isNullOrBlank()) AsyncImage(model = item.icon, contentDescription = item.slot, modifier = Modifier.size(38.dp), contentScale = ContentScale.Fit)
+                        else Box(Modifier.size(38.dp).background(Panel2, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { Text("✧", color = Gold, fontSize = 19.sp) }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.slot, color = Muted, fontSize = 9.sp)
+                            Text(item.name, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(item.itemLevel?.let { "IL $it" } ?: "—", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -257,32 +275,44 @@ private fun EquipmentScreen(gear: List<Gear>) {
 }
 
 @Composable
-private fun JobsScreen() {
-    val jobs = listOf("Paladin" to 100, "Guerrier" to 100, "Chevalier noir" to 100, "Pistosabreur" to 100, "Mage blanc" to 92, "Érudit" to 90, "Astromancien" to 90, "Faucheur" to 100)
+private fun JobsScreen(profile: LodestoneProfile?) {
     Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(14.dp)); Section("JOBS & CLASSES")
-        jobs.forEach { job ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Panel, RoundedCornerShape(12.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("✧", color = Gold, fontSize = 20.sp); Spacer(Modifier.width(12.dp))
-                Text(job.first, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
-                Text("NIV. " + job.second, color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        if (profile == null) {
+            Text("Recherche un personnage pour charger ses niveaux de jobs.", color = Muted, fontSize = 12.sp)
+        } else if (profile.jobs.isEmpty()) {
+            Text("Les niveaux de jobs n'ont pas pu être lus sur cette page Lodestone.", color = Muted, fontSize = 12.sp)
+        } else {
+            profile.jobs.sortedByDescending { it.level }.forEach { job ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Panel, RoundedCornerShape(12.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!job.icon.isNullOrBlank()) AsyncImage(model = job.icon, contentDescription = job.name, modifier = Modifier.size(30.dp), contentScale = ContentScale.Fit)
+                    else Text("✧", color = Gold, fontSize = 20.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(job.name, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                    Text("NIV. " + job.level, color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CompanyScreen() {
+private fun CompanyScreen(profile: LodestoneProfile?) {
     Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(16.dp))
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("✥", color = Gold, fontSize = 42.sp)
-            Text("Les Veilleurs d’Éorzéa", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text("Ragnarok  •  Chaos", color = Muted, fontSize = 12.sp)
-            Spacer(Modifier.height(10.dp)); Text("Grande compagnie libre", color = Violet, fontSize = 12.sp)
+            Text(profile?.freeCompany ?: "Aucune compagnie renseignée", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(profile?.world?.plus("  •  Europe") ?: "Serveur inconnu", color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp)); Text("Compagnie libre", color = Violet, fontSize = 12.sp)
         }
         Section("INFORMATIONS")
-        Info("Rang", "Membre"); Info("Maison", "Non renseignée"); Info("Présentation", "Les aventuriers veillent sur Éorzéa.")
+        if (profile == null) Text("Recherche un personnage pour consulter sa compagnie libre.", color = Muted, fontSize = 12.sp)
+        else {
+            Info("Compagnie libre", profile.freeCompany ?: "Non renseignée sur le profil")
+            Info("Grande compagnie", profile.grandCompany ?: "Non renseignée")
+            Info("Monde", profile.world)
+        }
     }
 }
 
