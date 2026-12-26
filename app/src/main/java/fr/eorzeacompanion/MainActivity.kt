@@ -103,7 +103,7 @@ fun EorzeaApp() {
                             TextButton(onClick = {
                                 searching = true
                                 scope.launch {
-                                    try { selectedProfile = LodestoneRepository.loadProfile(candidate); page = "Personnage"; matches = emptyList() }
+                                    try { selectedProfile = LodestoneRepository.loadProfile(candidate); matches = emptyList() }
                                     catch (e: Exception) { searchError = "Impossible de lire ce profil Lodestone." }
                                     finally { searching = false }
                                 }
@@ -269,22 +269,66 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
     }
 }
 
+private fun jobCategory(name: String): String {
+    val normalized = name.lowercase()
+    return when (normalized) {
+        "paladin", "guerrier", "chevalier noir", "pistosabreur" -> "TANKS"
+        "mage blanc", "érudit", "astromancien", "sage" -> "SOIGNEURS"
+        "moine", "chevalier dragon", "ninja", "samouraï", "faucheur", "rôdeur" -> "DPS PHYSIQUES • MÊLÉE"
+        "barde", "machiniste", "danseur" -> "DPS PHYSIQUES • DISTANCE"
+        "mage noir", "invocateur", "mage rouge", "pictomancien", "mage bleu" -> "DPS MAGIQUES"
+        "maître bestial" -> "JOBS À PART"
+        "menuisier", "forgeron", "armurier", "orfèvre", "tanneur", "couturier", "alchimiste", "cuisinier" -> "ARTISANS"
+        "mineur", "botaniste", "pêcheur" -> "RÉCOLTEURS"
+        else -> "AUTRES JOBS"
+    }
+}
+
 @Composable
 private fun JobsScreen(profile: LodestoneProfile?) {
+    val categories = listOf(
+        "TANKS",
+        "SOIGNEURS",
+        "DPS PHYSIQUES • MÊLÉE",
+        "DPS PHYSIQUES • DISTANCE",
+        "DPS MAGIQUES",
+        "JOBS À PART",
+        "ARTISANS",
+        "RÉCOLTEURS",
+        "AUTRES JOBS"
+    )
     Column(Modifier.padding(horizontal = 16.dp)) {
-        Spacer(Modifier.height(14.dp)); Section("JOBS & CLASSES")
+        Spacer(Modifier.height(14.dp))
+        Section("JOBS & CLASSES")
         if (profile == null) {
             Text("Recherche un personnage pour charger ses niveaux de jobs.", color = Muted, fontSize = 12.sp)
         } else if (profile.jobs.isEmpty()) {
             Text("Les niveaux de jobs n'ont pas pu être lus sur cette page Lodestone.", color = Muted, fontSize = 12.sp)
         } else {
-            profile.jobs.sortedByDescending { it.level }.forEach { job ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Panel, RoundedCornerShape(12.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!job.icon.isNullOrBlank()) AsyncImage(model = job.icon, contentDescription = job.name, modifier = Modifier.size(30.dp), contentScale = ContentScale.Fit)
-                    else Text("✧", color = Gold, fontSize = 20.sp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(job.name, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
-                    Text("NIV. " + job.level, color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            categories.forEach { category ->
+                val jobsInCategory = profile.jobs
+                    .filter { jobCategory(it.name) == category }
+                    .sortedByDescending { it.level }
+                if (jobsInCategory.isNotEmpty()) {
+                    Section(category)
+                    jobsInCategory.forEach { job ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                .background(Panel, RoundedCornerShape(12.dp)).padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!job.icon.isNullOrBlank()) {
+                                AsyncImage(model = job.icon, contentDescription = job.name, modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit)
+                            } else {
+                                Box(Modifier.size(32.dp).background(Panel2, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                                    Text("✧", color = Gold, fontSize = 20.sp)
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(job.name, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                            Text("NIV. " + job.level, color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
