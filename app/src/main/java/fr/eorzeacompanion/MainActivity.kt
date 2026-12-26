@@ -47,6 +47,7 @@ private data class Gear(val slot: String, val item: String, val level: Int, val 
 fun EorzeaApp() {
     var page by remember { mutableStateOf("Personnage") }
     var name by remember { mutableStateOf("") }
+    var dataCenter by remember { mutableStateOf("Chaos") }
     var world by remember { mutableStateOf("Ragnarok") }
     var searching by remember { mutableStateOf(false) }
     var matches by remember { mutableStateOf<List<LodestoneCharacter>>(emptyList()) }
@@ -55,13 +56,35 @@ fun EorzeaApp() {
     var news by remember { mutableStateOf<List<LodestoneNews>>(emptyList()) }
     var newsLoading by remember { mutableStateOf(true) }
     var newsError by remember { mutableStateOf<String?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("eorzea_companion", android.content.Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
+
     LaunchedEffect(Unit) {
+        val savedId = prefs.getString("character_id", null)
+        if (!savedId.isNullOrBlank()) {
+            searching = true
+            val savedCharacter = LodestoneCharacter(
+                id = savedId,
+                name = prefs.getString("character_name", "") ?: "",
+                world = prefs.getString("character_world", "Ragnarok") ?: "Ragnarok",
+                dataCenter = prefs.getString("character_dc", "Chaos"),
+                avatar = prefs.getString("character_avatar", null),
+                profileUrl = prefs.getString("character_url", "https://eu.finalfantasyxiv.com/lodestone/character/$savedId/") ?: "https://eu.finalfantasyxiv.com/lodestone/character/$savedId/"
+            )
+            name = savedCharacter.name
+            world = savedCharacter.world
+            dataCenter = savedCharacter.dataCenter ?: "Chaos"
+            try { selectedProfile = LodestoneRepository.loadProfile(savedCharacter) }
+            catch (_: Exception) { searchError = "Le personnage mémorisé n'a pas pu être actualisé. Tu peux relancer la recherche." }
+            finally { searching = false }
+        }
         try { news = LodestoneRepository.loadNews() }
-        catch (e: Exception) { newsError = "Impossible de charger les actualités pour le moment." }
+        catch (_: Exception) { newsError = "Impossible de charger les actualités pour le moment." }
         finally { newsLoading = false }
     }
+
     val pages = listOf("Personnage", "Équipement", "Jobs", "À faire", "Compagnie", "Actus")
     MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Gold, secondary = Violet, onBackground = Color.White, onSurface = Color.White)) {
         Scaffold(containerColor = Night, bottomBar = {
@@ -74,58 +97,77 @@ fun EorzeaApp() {
                 }
             }
         }) { inset ->
-            Column(Modifier.fillMaxSize().padding(inset).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxSize().padding(inset)) {
                 Header()
-                SearchBox(name, { name = it }, world, { world = it }) {
-                    searchError = null
-                    selectedProfile = null
-                    matches = emptyList()
-                    if (name.isBlank()) {
-                        searchError = "Saisis le nom du personnage."
-                    } else {
-                        searching = true
-                        scope.launch {
-                            try {
-                                matches = LodestoneRepository.searchCharacters(name, world)
-                                if (matches.isEmpty()) searchError = "Aucun personnage trouvé. Vérifie le nom, le monde et la visibilité du profil."
-                            } catch (e: Exception) {
-                                searchError = "La recherche Lodestone a échoué. Vérifie ta connexion internet et réessaie."
-                            } finally { searching = false }
-                        }
-                    }
-                }
-                if (searching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Gold)
-                searchError?.let { Text(it, color = Color(0xFFFF9A8B), fontSize = 11.sp, modifier = Modifier.padding(16.dp)) }
-                if (matches.isNotEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).background(Panel, RoundedCornerShape(14.dp)).padding(10.dp)) {
-                        Text("PERSONNAGES TROUVÉS", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        matches.forEach { candidate ->
-                            TextButton(onClick = {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    if (page == "Personnage") {
+                        SearchBox(name, { name = it }, dataCenter, { selected ->
+                            dataCenter = selected
+                            world = if (selected == "Chaos") "Ragnarok" else "Odin"
+                        }, world, { world = it }) {
+                            searchError = null
+                            matches = emptyList()
+                            if (name.isBlank()) {
+                                searchError = "Saisis le nom du personnage."
+                            } else {
                                 searching = true
                                 scope.launch {
-                                    try { selectedProfile = LodestoneRepository.loadProfile(candidate); matches = emptyList() }
-                                    catch (e: Exception) { searchError = "Impossible de lire ce profil Lodestone." }
-                                    finally { searching = false }
+                                    try {
+                                        matches = LodestoneRepository.searchCharacters(name, world)
+                                        if (matches.isEmpty()) searchError = "Aucun personnage trouvé. Vérifie le nom, le centre de données et la visibilité du profil."
+                                    } catch (_: Exception) {
+                                        searchError = "La recherche Lodestone a échoué. Vérifie ta connexion internet et réessaie."
+                                    } finally { searching = false }
                                 }
-                            }, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(candidate.name, color = Color.White)
-                                    Text(candidate.world, color = Muted, fontSize = 10.sp)
+                            }
+                        }
+                        if (searching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Gold)
+                        searchError?.let { Text(it, color = Color(0xFFFF9A8B), fontSize = 11.sp, modifier = Modifier.padding(16.dp)) }
+                        if (matches.isNotEmpty()) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).background(Panel, RoundedCornerShape(14.dp)).padding(10.dp)) {
+                                Text("PERSONNAGES TROUVÉS", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                matches.forEach { candidate ->
+                                    TextButton(onClick = {
+                                        searching = true
+                                        prefs.edit()
+                                            .putString("character_id", candidate.id)
+                                            .putString("character_name", candidate.name)
+                                            .putString("character_world", candidate.world)
+                                            .putString("character_dc", candidate.dataCenter ?: dataCenter)
+                                            .putString("character_avatar", candidate.avatar)
+                                            .putString("character_url", candidate.profileUrl)
+                                            .apply()
+                                        scope.launch {
+                                            try {
+                                                selectedProfile = LodestoneRepository.loadProfile(candidate)
+                                                matches = emptyList()
+                                                searchError = null
+                                            } catch (_: Exception) { searchError = "Impossible de lire ce profil Lodestone." }
+                                            finally { searching = false }
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(candidate.name, color = Color.White)
+                                            Text(candidate.world + (candidate.dataCenter?.let { " • $it" } ?: ""), color = Muted, fontSize = 10.sp)
+                                        }
+                                        Icon(Icons.Default.ChevronRight, null, tint = Gold)
+                                    }
                                 }
-                                Icon(Icons.Default.ChevronRight, null, tint = Gold)
                             }
                         }
                     }
+                    when (page) {
+                        "Personnage" -> CharacterScreen(selectedProfile)
+                        "Équipement" -> EquipmentScreen(selectedProfile)
+                        "Jobs" -> JobsScreen(selectedProfile)
+                        "À faire" -> SuggestedScreen(selectedProfile)
+                        "Compagnie" -> CompanyScreen(selectedProfile)
+                        else -> NewsScreen(news, newsLoading, newsError) { url -> uriHandler.openUri(url) }
+                    }
+                    if (selectedProfile == null && page != "Actus") {
+                        Text("AUCUN PERSONNAGE CHARGÉ • Ouvre l'onglet Personnage pour en rechercher un.", color = Muted, fontSize = 9.sp, letterSpacing = 0.3.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(18.dp))
+                    }
                 }
-                when (page) {
-                    "Personnage" -> CharacterScreen(selectedProfile)
-                    "Équipement" -> EquipmentScreen(selectedProfile)
-                    "Jobs" -> JobsScreen(selectedProfile)
-                    "À faire" -> SuggestedScreen(selectedProfile)
-                    "Compagnie" -> CompanyScreen(selectedProfile)
-                    else -> NewsScreen(news, newsLoading, newsError) { url -> uriHandler.openUri(url) }
-                }
-                if (selectedProfile == null) Text("AUCUN PERSONNAGE CHARGÉ • DONNÉES NON AFFICHÉES", color = Muted, fontSize = 9.sp, letterSpacing = 0.5.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(18.dp))
             }
         }
     }
@@ -145,8 +187,21 @@ private fun Header() {
 }
 
 @Composable
-private fun SearchBox(name: String, onName: (String) -> Unit, world: String, onWorld: (String) -> Unit, onSearch: () -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
+private fun SearchBox(
+    name: String,
+    onName: (String) -> Unit,
+    dataCenter: String,
+    onDataCenter: (String) -> Unit,
+    world: String,
+    onWorld: (String) -> Unit,
+    onSearch: () -> Unit
+) {
+    var dcExpanded by remember { mutableStateOf(false) }
+    var worldExpanded by remember { mutableStateOf(false) }
+    val worldsByDc = mapOf(
+        "Chaos" to listOf("Cerberus", "Louisoix", "Moogle", "Omega", "Phantom", "Ragnarok", "Sagittarius", "Spriggan"),
+        "Light" to listOf("Alpha", "Lich", "Odin", "Phoenix", "Raiden", "Shiva", "Twintania", "Zodiark")
+    )
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).background(Panel, RoundedCornerShape(18.dp)).padding(15.dp)) {
         Text("TROUVER UN PERSONNAGE", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         Spacer(Modifier.height(8.dp))
@@ -155,17 +210,28 @@ private fun SearchBox(name: String, onName: (String) -> Unit, world: String, onW
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Default.Public, null, tint = Gold); Spacer(Modifier.width(6.dp)); Text(world); Spacer(Modifier.weight(1f)); Icon(Icons.Default.ExpandMore, null)
+                OutlinedButton(onClick = { dcExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Text(dataCenter, color = Color.White, fontSize = 12.sp); Spacer(Modifier.weight(1f)); Icon(Icons.Default.ExpandMore, null, tint = Gold)
                 }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    listOf("Alpha", "Cerberus", "Lich", "Louisoix", "Moogle", "Odin", "Omega", "Phantom", "Phoenix", "Raiden", "Ragnarok", "Sagittarius", "Shiva", "Spriggan", "Twintania", "Zodiark").forEach { w -> DropdownMenuItem(text = { Text(w) }, onClick = { onWorld(w); expanded = false }) }
+                DropdownMenu(expanded = dcExpanded, onDismissRequest = { dcExpanded = false }) {
+                    worldsByDc.keys.forEach { dc -> DropdownMenuItem(text = { Text(dc) }, onClick = { onDataCenter(dc); dcExpanded = false }) }
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Button(onClick = onSearch, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Night), shape = RoundedCornerShape(12.dp)) {
-                Icon(Icons.Default.Search, null); Spacer(Modifier.width(4.dp)); Text("Chercher", fontWeight = FontWeight.Bold)
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(onClick = { worldExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Text(world, color = Color.White, fontSize = 12.sp); Spacer(Modifier.weight(1f)); Icon(Icons.Default.ExpandMore, null, tint = Gold)
+                }
+                DropdownMenu(expanded = worldExpanded, onDismissRequest = { worldExpanded = false }) {
+                    (worldsByDc[dataCenter] ?: emptyList()).forEach { server ->
+                        DropdownMenuItem(text = { Text(server) }, onClick = { onWorld(server); worldExpanded = false })
+                    }
+                }
             }
+        }
+        Spacer(Modifier.height(9.dp))
+        Button(onClick = onSearch, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Night), shape = RoundedCornerShape(12.dp)) {
+            Icon(Icons.Default.Search, null); Spacer(Modifier.width(6.dp)); Text("Chercher sur $world", fontWeight = FontWeight.Bold)
         }
     }
 }
