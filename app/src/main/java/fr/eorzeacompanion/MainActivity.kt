@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.rememberScrollState
@@ -391,12 +392,12 @@ private fun Info(label: String, value: String) {
 
 @Composable
 private fun EquipmentScreen(profile: LodestoneProfile?) {
+    var selectedGear by remember { mutableStateOf<LodestoneGear?>(null) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(15.dp))
         if (profile == null) {
             Text("Recherche un personnage pour afficher son équipement réel.", color = Muted, fontSize = 12.sp)
         } else {
-            // En-tête compact inspiré de la fiche Lodestone.
             Row(
                 Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -424,19 +425,19 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                 val rightItems = rightSlots.mapNotNull { gearBySlot[it] }
 
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 300.dp).background(
+                    Modifier.fillMaxWidth().heightIn(min = 280.dp).background(
                         Brush.verticalGradient(listOf(Color(0xFF111A2B), Color(0xFF0C1221))),
                         RoundedCornerShape(18.dp)
-                    ).padding(horizontal = 5.dp, vertical = 12.dp),
+                    ).padding(horizontal = 5.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     Column(
                         Modifier.weight(0.9f),
-                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        leftItems.forEach { GearIconTile(it) }
+                        leftItems.forEach { GearIconTile(it) { selectedGear = it } }
                     }
                     Box(
                         Modifier.weight(2.2f).fillMaxHeight().padding(horizontal = 3.dp)
@@ -463,28 +464,14 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                     }
                     Column(
                         Modifier.weight(0.9f),
-                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        rightItems.forEach { GearIconTile(it) }
+                        rightItems.forEach { GearIconTile(it) { selectedGear = it } }
                     }
                 }
-
-                // Les noms et niveaux restent lisibles sous la vue d'ensemble.
-                Spacer(Modifier.height(10.dp))
-                profile.gear.forEach { item ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                            .background(Panel, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(item.slot, color = Muted, fontSize = 9.sp)
-                            Text(item.name, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        Text(item.itemLevel?.let { "IL $it" } ?: "—", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
+                Text("Appuie sur une pièce pour afficher ses détails.", color = Muted, fontSize = 9.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 5.dp))
             }
 
             val combatJobs = profile.jobs.filter {
@@ -522,13 +509,39 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
         }
         Spacer(Modifier.height(16.dp))
     }
+
+    selectedGear?.let { item ->
+        AlertDialog(
+            onDismissRequest = { selectedGear = null },
+            containerColor = Panel,
+            title = { Text(item.name, color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!item.icon.isNullOrBlank()) {
+                        AsyncImage(model = item.icon, contentDescription = item.name, modifier = Modifier.size(64.dp), contentScale = ContentScale.Fit)
+                        Spacer(Modifier.width(14.dp))
+                    }
+                    Column {
+                        Text(item.slot, color = Muted, fontSize = 12.sp)
+                        Text(item.itemLevel?.let { "Niveau d'objet : $it" } ?: "Niveau d'objet indisponible", color = Gold, fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedGear = null }) { Text("FERMER", color = Gold) }
+            }
+        )
+    }
 }
 
 @Composable
-private fun GearIconTile(item: LodestoneGear) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun GearIconTile(item: LodestoneGear, onClick: () -> Unit) {
+    Column(
+        Modifier.clickable(onClick = onClick).padding(vertical = 1.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Box(
-            Modifier.size(42.dp).background(
+            Modifier.size(40.dp).background(
                 Brush.linearGradient(listOf(Color(0xFF4779A8), Color(0xFF18365D))),
                 RoundedCornerShape(8.dp)
             ).padding(3.dp),
