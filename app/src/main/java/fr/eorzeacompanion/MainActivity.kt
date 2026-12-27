@@ -55,7 +55,8 @@ private fun profileToJson(profile: LodestoneProfile): String {
     val gear = org.json.JSONArray()
     profile.gear.forEach { item ->
         gear.put(org.json.JSONObject().put("slot", item.slot).put("name", item.name)
-            .put("itemLevel", item.itemLevel).put("icon", item.icon).put("stats", org.json.JSONArray(item.stats)))
+            .put("itemLevel", item.itemLevel).put("icon", item.icon).put("stats", org.json.JSONArray(item.stats))
+            .put("materia", org.json.JSONArray(item.materia)).put("materiaSlots", item.materiaSlots))
     }
     return org.json.JSONObject()
         .put("id", profile.id).put("name", profile.name).put("world", profile.world)
@@ -79,7 +80,9 @@ private fun profileFromJson(json: String): LodestoneProfile? = try {
             LodestoneGear(item.optString("slot"), item.optString("name"),
                 if (item.isNull("itemLevel")) null else item.optInt("itemLevel"),
                 item.optString("icon").takeIf(String::isNotBlank),
-                (item.optJSONArray("stats") ?: org.json.JSONArray()).let { arr -> (0 until arr.length()).map { arr.optString(it) } })
+                (item.optJSONArray("stats") ?: org.json.JSONArray()).let { arr -> (0 until arr.length()).map { arr.optString(it) } },
+                (item.optJSONArray("materia") ?: org.json.JSONArray()).let { arr -> (0 until arr.length()).map { arr.optString(it) } },
+                if (item.isNull("materiaSlots")) null else item.optInt("materiaSlots"))
         }
     }
     LodestoneProfile(
@@ -574,6 +577,22 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                     } else {
                         Text("Les caractéristiques détaillées ne sont pas encore disponibles pour cet objet.",
                             color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                    }
+                    if (item.slot != "Cristal de job") {
+                        HorizontalDivider(color = Panel2)
+                        Text("CHASSES & MATÉRIAS", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        val slotCount = item.materiaSlots
+                        Text(slotCount?.let { "Emplacements disponibles : $it" } ?: "Emplacements de matéria",
+                            color = Muted, fontSize = 11.sp)
+                        if (item.materia.isNotEmpty()) {
+                            item.materia.forEach { materia ->
+                                Text(materia, color = Color.White, fontSize = 12.sp, lineHeight = 17.sp,
+                                    modifier = Modifier.fillMaxWidth())
+                            }
+                        } else {
+                            Text("Aucune matéria sertie détectée sur le profil Lodestone.",
+                                color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                        }
                     }
                 }
             },
