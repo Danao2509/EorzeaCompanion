@@ -64,7 +64,7 @@ private data class JobSelector(val label: String, val selector: String)
 object LodestoneRepository {
     private const val BASE = "https://fr.finalfantasyxiv.com"
     private const val NEWS = "https://lodestonenews.com/news/topics?locale=fr&limit=20"
-    private const val AGENT = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    private const val AGENT = "Mozilla/5.0 (Android 16; Mobile; rv:147.0) Gecko/147.0 Firefox/147.0 (EorzeaCompanion/0.4.0; +https://github.com/Danao2509/EorzeaCompanion)"
 
     private val jobSelectors = linkedMapOf(
         "PALADIN" to JobSelector("Paladin", ".character__content > div:nth-child(2) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(1) > div:nth-child(2)"),
@@ -196,26 +196,14 @@ object LodestoneRepository {
         val title = doc.selectFirst(".frame__chara__title")?.text()?.trim()
         val jobResult = loadJobs(profileUrl)
         val jobs = jobResult.first
-        val gear = parseGear(doc)
-        val gearSlotsFound = (0..13).count { doc.selectFirst(".icon-c--$it") != null }
-        val gearTooltipsFound = doc.select(".db-tooltip").size
-        // Probe the community XIVAPI Lodestone parser as an independent data source.
-        // This is diagnostic only for now; we will map its JSON after confirming its live response.
-        val xivApiDiagnostic = runCatching {
-            val apiResponse = Jsoup.connect("https://cafemaker.wakingsands.com/character/${character.id}?extended=1")
-                .ignoreContentType(true)
-                .userAgent(AGENT)
-                .timeout(30000)
-                .execute()
-            val apiBody = apiResponse.body()
-            val apiJson = org.json.JSONObject(apiBody)
-            "XIVAPI HTTP ${apiResponse.statusCode()} • ${apiBody.length} caractères • clés: ${apiJson.keys().asSequence().take(30).joinToString(",")} • début: ${apiBody.take(700)}"
-        }.getOrElse { "XIVAPI indisponible : ${it.javaClass.simpleName} • ${it.message ?: "erreur inconnue"}" }
+        val gearResult = loadGearset(character.id)
+        val gear = gearResult.first
+        val gearSlotsFound = gear.size
+        val gearTooltipsFound = gearResult.second
         val diagnostics = listOf(
             profileFetchDiagnostic,
-            "Équipement : $gearSlotsFound/14 blocs • $gearTooltipsFound tooltips • ${gear.size} pièces extraites",
+            "Équipement : $gearSlotsFound pièces extraites sur 13 emplacements possibles • $gearTooltipsFound réponses HTTP réussies",
             jobResult.second,
-            xivApiDiagnostic,
             "Page profil : ${doc.location()}"
         ).joinToString("\n")
         LodestoneProfile(
@@ -240,71 +228,57 @@ object LodestoneRepository {
         )
     }
 
+    private fun normalizeJobName(value: String): String =
+        value.lowercase().filter { it.isLetterOrDigit() }
+
     private suspend fun loadJobs(profileUrl: String): Pair<List<LodestoneJob>, String> = withContext(Dispatchers.IO) {
         val url = profileUrl.trimEnd('/') + "/class_job/"
         val response = runCatching { connect(url).execute() }.getOrNull()
             ?: return@withContext emptyList<LodestoneJob>() to "Jobs : échec réseau lors du chargement"
         val doc = response.parse()
-        val matchedSelectors = jobSelectors.values.count { doc.selectFirst(it.selector) != null }
-        val jobsText = doc.body()?.text().orEmpty()
-        val jobsClasses = doc.select("[class]").map { it.className() }.filter { it.isNotBlank() }.distinct().take(24).joinToString(",")
-        val diagnostics = "Jobs HTTP ${response.statusCode()} • final=${response.url()} • ${response.contentType()} • ${doc.title()} • ${doc.select("li").size} lignes li • $matchedSelectors/${jobSelectors.size} sélecteurs reconnus • ${jobsText.length} caractères • début: ${jobsText.take(320)} • classes: ${jobsClasses}"
-        val jobs = jobSelectors.map { (_, selector) ->
-            // Prefer the maintained Lodestone selector, then retry without strict
-            // direct-child relationships in case the page gained wrapper nodes.
-            val node = doc.selectFirst(selector.selector)
-                ?: doc.selectFirst(selector.selector.replace(" > ", " "))
-            if (node == null) {
-                LodestoneJob(selector.label, -1, null)
-            } else {
-                val raw = node.text().trim()
-                val level = Regex("\\b(\\d{1,3})\\b").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                    ?: if (raw.isBlank() || raw == "—" || raw == "-") 0 else -1
-                val row = node.parents().firstOrNull { it.tagName() == "li" }
-                val iconNode = row?.selectFirst("img.js__tooltip, img")
-                val icon = iconNode?.let { it.absUrl("src").ifBlank { it.absUrl("data-src") } }
-                    ?.takeIf { it.startsWith("http") }
-                LodestoneJob(selector.label, level, icon)
-            }
+        val rows = doc.select("div.ldst__bg > div.character__job__role li")
+        val parsed = rows.mapNotNull { row ->
+            val nameNode = row.selectFirst("div.character__job__name, div.character__job__name-sp") ?: return@mapNotNull null
+            val name = nameNode.text().trim().substringBefore('(').trim()
+            val levelText = row.selectFirst("div.character__job__level")?.text()?.trim().orEmpty()
+            val level = Regex("\\d{1,3}").find(levelText)?.value?.toIntOrNull()
+                ?: if (levelText.isBlank() || levelText == "—" || levelText == "-") 0 else -1
+            val image = row.selectFirst("img")
+            val icon = image?.let { it.absUrl("src").ifBlank { it.absUrl("data-src") } }?.takeIf { it.startsWith("http") }
+            LodestoneJob(name, level, icon)
         }
+        val byName = parsed.associateBy { normalizeJobName(it.name) }
+        val jobs = jobSelectors.values.map { selector ->
+            byName[normalizeJobName(selector.label)] ?: parsed.firstOrNull {
+                normalizeJobName(it.name).contains(normalizeJobName(selector.label)) ||
+                    normalizeJobName(selector.label).contains(normalizeJobName(it.name))
+            } ?: LodestoneJob(selector.label, -1, null)
+        }
+        val diagnostics = "Jobs HTTP ${response.statusCode()} • final=${response.url()} • ${doc.title()} • lignes jobs=${rows.size} • niveaux lus=${parsed.count { it.level >= 0 }}/${parsed.size}"
         jobs to diagnostics
     }
 
-
-    private fun parseGear(doc: Document): List<LodestoneGear> {
-        // Gearset data is embedded in the main character profile page (not a
-        // separate /gearset endpoint). Use the maintained selectors first.
-        return gearSlots.mapIndexedNotNull { index, slot ->
-            val slotRoot = doc.selectFirst(".icon-c--$index") ?: return@mapIndexedNotNull null
-            val tooltip = slotRoot.selectFirst(":scope > .db-tooltip")
-                ?: slotRoot.selectFirst(".db-tooltip")
-
-            val officialNameSelector = if (index == 13) {
-                ".icon-c--13 > div:nth-child(3) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
-            } else {
-                ".icon-c--$index > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > h2:nth-child(2)"
-            }
-            val nameNode = doc.selectFirst(officialNameSelector)
-                ?: tooltip?.select("h2")?.lastOrNull()
-                ?: slotRoot.select("h2").lastOrNull()
-            val name = nameNode?.text()?.trim()?.takeIf { it.isNotBlank() }
-                ?: return@mapIndexedNotNull null
-
-            val levelNode = doc.selectFirst(".icon-c--$index > .db-tooltip > div:nth-child(1) > div:nth-child(1) > div:nth-child(3)")
-            val levelText = levelNode?.text().orEmpty()
-            val itemLevel = Regex("(\\d{1,4})").find(levelText)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: tooltip?.select("div")?.asSequence()
-                    ?.map { it.text().trim() }
-                    ?.firstOrNull { it.matches(Regex("(?:IL|ILVL|iLvl|Niveau d'objet)?\\s*\\d{2,4}", RegexOption.IGNORE_CASE)) }
-                    ?.let { Regex("\\d{2,4}").find(it)?.value?.toIntOrNull() }
-
-            val image = slotRoot.selectFirst("img")
-            val icon = image?.let {
-                it.absUrl("src").takeIf { url -> url.startsWith("http") }
-                    ?: it.absUrl("data-src").takeIf { url -> url.startsWith("http") }
-            }
-            LodestoneGear(slot, name, itemLevel, icon)
+    private suspend fun loadGearset(characterId: String): Pair<List<LodestoneGear>, Int> = withContext(Dispatchers.IO) {
+        val results = mutableListOf<LodestoneGear>()
+        var successfulResponses = 0
+        for (index in 0..13) {
+            if (index == 5) continue // obsolete waist slot on current Lodestone
+            val slot = gearSlots.getOrNull(index) ?: "Emplacement $index"
+            val url = "$BASE/lodestone/character/$characterId/equipment/$index"
+            val response = runCatching { connect(url).execute() }.getOrNull() ?: continue
+            if (response.statusCode() !in 200..299) continue
+            successfulResponses++
+            val doc = response.parse()
+            val name = doc.selectFirst("h1.db-view__header__detail__item-name")?.text()?.trim()
+                ?.takeIf { it.isNotBlank() } ?: continue
+            val itemLevel = doc.selectFirst("h3.db-view__item-level")?.text()
+                ?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() }
+            val iconNode = doc.selectFirst("img.db-view__header__item-image--icon")
+            val icon = iconNode?.let { it.absUrl("src").ifBlank { it.absUrl("data-src") } }
+                ?.takeIf { it.startsWith("http") }
+            results += LodestoneGear(slot, name, itemLevel, icon)
         }
+        results to successfulResponses
     }
 
     suspend fun loadNews(): List<LodestoneNews> = withContext(Dispatchers.IO) {
