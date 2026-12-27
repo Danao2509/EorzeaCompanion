@@ -418,6 +418,7 @@ private fun Info(label: String, value: String) {
 private fun EquipmentScreen(profile: LodestoneProfile?) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var selectedGear by remember { mutableStateOf<LodestoneGear?>(null) }
+    var bannerImageStatus by remember(profile?.id) { mutableStateOf("En attente du chargement") }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(15.dp))
         if (profile == null) {
@@ -492,14 +493,18 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                                     model = refreshedCharacterImage(context, profile.banner, profile),
                                     contentDescription = "Personnage en pied",
                                     modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
+                                    contentScale = ContentScale.Crop,
+                                    onSuccess = { bannerImageStatus = "OK — image téléchargée" },
+                                    onError = { bannerImageStatus = "ÉCHEC — ${it.result.throwable.javaClass.simpleName}: ${it.result.throwable.message.orEmpty().take(140)}" }
                                 )
                             } else if (!profile.avatar.isNullOrBlank()) {
                                 AsyncImage(
                                     model = refreshedCharacterImage(context, profile.avatar, profile),
                                     contentDescription = "Portrait du personnage",
                                     modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
+                                    contentScale = ContentScale.Crop,
+                                    onSuccess = { bannerImageStatus = "OK — avatar utilisé en secours" },
+                                    onError = { bannerImageStatus = "ÉCHEC — ${it.result.throwable.javaClass.simpleName}: ${it.result.throwable.message.orEmpty().take(140)}" }
                                 )
                             } else {
                                 Text("✦", color = Gold, fontSize = 64.sp)
@@ -555,6 +560,11 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                     color = Muted, fontSize = 9.sp, lineHeight = 13.sp
                 )
             }
+            Section("DIAGNOSTIC IMAGES (BUILD 74)")
+            Text("Affichage : $bannerImageStatus", color = if (bannerImageStatus.startsWith("OK")) Gold else Muted, fontSize = 10.sp)
+            Text("Avatar : ${profile.avatar ?: "ABSENT"}", color = Muted, fontSize = 8.sp, lineHeight = 11.sp)
+            Text("Portrait : ${profile.banner ?: "ABSENT"}", color = Muted, fontSize = 8.sp, lineHeight = 11.sp)
+            Text(profile.diagnostics.take(1800), color = Muted, fontSize = 8.sp, lineHeight = 11.sp)
         }
         Spacer(Modifier.height(16.dp))
     }
