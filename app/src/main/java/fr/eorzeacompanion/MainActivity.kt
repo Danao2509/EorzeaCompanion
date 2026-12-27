@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -22,6 +23,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalUriHandler
 import kotlinx.coroutines.launch
@@ -445,38 +448,42 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
+                        val activeJobName = profile.activeJob
+                            ?: profile.jobs.firstOrNull { it.level > 0 && it.level == profile.activeLevel }?.name
                         if (!profile.title.isNullOrBlank()) {
-                            Text(profile.title, color = Gold, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(profile.title, color = Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(bottom = 3.dp))
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.padding(bottom = 5.dp)) {
-                            Text(profile.activeJob ?: "Job actif", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(bottom = 7.dp)) {
+                            Text(activeJobName ?: "Job non renseigné", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             profile.activeLevel?.let { Text("Niv. $it", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                         }
+                        val fullBodyPainter = rememberAsyncImagePainter(profile.banner)
                         Box(
                             Modifier.fillMaxWidth().weight(1f)
                                 .background(Brush.verticalGradient(listOf(Color(0xFF273653), Color(0xFF17233A), Color(0xFF26314B))), RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                        if (!profile.banner.isNullOrBlank()) {
-                            AsyncImage(
-                                model = profile.banner,
-                                contentDescription = "Personnage équipé",
-                                modifier = Modifier.fillMaxSize().padding(4.dp),
-                                contentScale = ContentScale.Fit
-                            )
-                        } else if (!profile.avatar.isNullOrBlank()) {
-                            AsyncImage(
-                                model = profile.avatar,
-                                contentDescription = "Portrait du personnage",
-                                modifier = Modifier.size(118.dp),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Text("✦", color = Gold, fontSize = 64.sp)
-                        }
+                            if (!profile.banner.isNullOrBlank() && fullBodyPainter.state is AsyncImagePainter.State.Success) {
+                                Image(
+                                    painter = fullBodyPainter,
+                                    contentDescription = "Personnage équipé",
+                                    modifier = Modifier.fillMaxSize().padding(4.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            } else if (!profile.avatar.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = profile.avatar,
+                                    contentDescription = "Portrait du personnage",
+                                    modifier = Modifier.size(118.dp),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Text("✦", color = Gold, fontSize = 64.sp)
+                            }
                         }
                     }
                     Column(
