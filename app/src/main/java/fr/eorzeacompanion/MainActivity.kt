@@ -492,7 +492,7 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
             }
 
             val combatJobs = profile.jobs.filter {
-                jobCategory(it.name) in listOf("TANKS", "SOIGNEURS", "DPS PHYSIQUES • MÊLÉE", "DPS PHYSIQUES • DISTANCE", "DPS MAGIQUES", "JOBS LIMITÉS")
+                jobCategory(it.name) in listOf("TANKS", "SOIGNEURS", "DPS DE MÊLÉE", "DPS PHYSIQUES À DISTANCE", "DPS MAGIQUES À DISTANCE")
             }
             if (combatJobs.isNotEmpty()) {
                 Section("NIVEAUX DES JOBS")
@@ -593,32 +593,30 @@ private fun GearIconTile(item: LodestoneGear, onClick: () -> Unit) {
 }
 
 private fun jobCategory(name: String): String {
-    val normalized = name.lowercase()
+    val normalized = name.lowercase().trim()
     return when (normalized) {
         "paladin", "guerrier", "chevalier noir", "pistosabreur" -> "TANKS"
         "mage blanc", "érudit", "astromancien", "sage" -> "SOIGNEURS"
-        "moine", "chevalier dragon", "ninja", "samouraï", "faucheur", "rôdeur" -> "DPS PHYSIQUES • MÊLÉE"
-        "barde", "machiniste", "danseur" -> "DPS PHYSIQUES • DISTANCE"
-        "mage noir", "invocateur", "mage rouge", "pictomancien" -> "DPS MAGIQUES"
-        "mage bleu", "maître bestial" -> "JOBS LIMITÉS"
-        "menuisier", "forgeron", "armurier", "orfèvre", "tanneur", "couturier", "alchimiste", "cuisinier" -> "ARTISANAT"
-        "mineur", "botaniste", "pêcheur" -> "RÉCOLTE"
-        else -> "AUTRES JOBS"
+        "moine", "chevalier dragon", "ninja", "samouraï", "faucheur", "rôdeur", "maître bestial" -> "DPS DE MÊLÉE"
+        "barde", "machiniste", "danseur" -> "DPS PHYSIQUES À DISTANCE"
+        "mage noir", "invocateur", "mage rouge", "pictomancien", "mage bleu" -> "DPS MAGIQUES À DISTANCE"
+        "menuisier", "forgeron", "armurier", "orfèvre", "tanneur", "couturier", "alchimiste", "cuisinier" -> "DISCIPLINES DE LA MAIN"
+        "mineur", "botaniste", "pêcheur" -> "DISCIPLINES DE LA TERRE"
+        else -> "AUTRES"
     }
 }
 
 @Composable
 private fun JobsScreen(profile: LodestoneProfile?) {
+    // Répartition et ordre identiques à la fiche Lodestone : 4 / 4 / 7 / 3 / 5 / 8 / 3.
     val categories = listOf(
         "TANKS",
         "SOIGNEURS",
-        "DPS PHYSIQUES • MÊLÉE",
-        "DPS PHYSIQUES • DISTANCE",
-        "DPS MAGIQUES",
-        "JOBS LIMITÉS",
-        "ARTISANAT",
-        "RÉCOLTE",
-        "AUTRES JOBS"
+        "DPS DE MÊLÉE",
+        "DPS PHYSIQUES À DISTANCE",
+        "DPS MAGIQUES À DISTANCE",
+        "DISCIPLINES DE LA MAIN",
+        "DISCIPLINES DE LA TERRE"
     )
     Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(14.dp))
@@ -630,26 +628,25 @@ private fun JobsScreen(profile: LodestoneProfile?) {
             Text(profile.diagnostics, color = Muted, fontSize = 10.sp)
         } else {
             categories.forEach { category ->
-                val jobsInCategory = profile.jobs
-                    .filter { jobCategory(it.name) == category }
-                    .sortedByDescending { it.level }
+                // Ne pas trier par niveau : on conserve l'ordre officiel des icônes Lodestone.
+                val jobsInCategory = profile.jobs.filter { jobCategory(it.name) == category }
                 if (jobsInCategory.isNotEmpty()) {
                     Section(category)
-                    jobsInCategory.chunked(5).forEach { rowJobs ->
+                    jobsInCategory.chunked(8).forEach { rowJobs ->
                         Row(
-                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             rowJobs.forEach { job ->
                                 Column(
-                                    Modifier.weight(1f).background(Panel, RoundedCornerShape(10.dp)).padding(vertical = 7.dp, horizontal = 3.dp),
+                                    Modifier.weight(1f).padding(vertical = 2.dp, horizontal = 1.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
                                 ) {
                                     if (!job.icon.isNullOrBlank()) {
-                                        AsyncImage(model = job.icon, contentDescription = job.name, modifier = Modifier.size(34.dp), contentScale = ContentScale.Fit)
+                                        AsyncImage(model = job.icon, contentDescription = job.name, modifier = Modifier.size(36.dp), contentScale = ContentScale.Fit)
                                     } else {
-                                        Box(Modifier.size(34.dp).background(Panel2, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(36.dp).background(Panel2, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
                                             Text("✧", color = Gold, fontSize = 20.sp)
                                         }
                                     }
@@ -657,11 +654,11 @@ private fun JobsScreen(profile: LodestoneProfile?) {
                                         when { job.level < 0 -> "?"; job.level == 0 -> "—"; else -> job.level.toString() },
                                         color = if (job.level > 0) Gold else Muted,
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
-                            repeat(5 - rowJobs.size) { Spacer(Modifier.weight(1f)) }
+                            repeat(8 - rowJobs.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -725,7 +722,7 @@ private fun SuggestedScreen(profile: LodestoneProfile?) {
             Text("Quelques pistes pour " + profile.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text("Suggestions calculées à partir des informations publiques du Lodestone.", color = Muted, fontSize = 10.sp)
             Spacer(Modifier.height(8.dp))
-            val combatJobs = profile.jobs.filter { jobCategory(it.name) in listOf("TANKS", "SOIGNEURS", "DPS PHYSIQUES • MÊLÉE", "DPS PHYSIQUES • DISTANCE", "DPS MAGIQUES", "JOBS LIMITÉS") }
+            val combatJobs = profile.jobs.filter { jobCategory(it.name) in listOf("TANKS", "SOIGNEURS", "DPS DE MÊLÉE", "DPS PHYSIQUES À DISTANCE", "DPS MAGIQUES À DISTANCE") }
             val craftJobs = profile.jobs.filter { jobCategory(it.name) == "ARTISANAT" }
             val gatherJobs = profile.jobs.filter { jobCategory(it.name) == "RÉCOLTE" }
             val highestCombat = combatJobs.maxByOrNull { it.level }
