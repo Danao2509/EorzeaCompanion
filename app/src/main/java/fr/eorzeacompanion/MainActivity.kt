@@ -699,7 +699,6 @@ private fun jobCategory(name: String): String {
 
 @Composable
 private fun JobsScreen(profile: LodestoneProfile?) {
-    // Répartition et ordre identiques à la fiche Lodestone : 4 / 4 / 7 / 3 / 5 / 8 / 3.
     val categories = listOf(
         "TANKS",
         "SOIGNEURS",
@@ -711,45 +710,112 @@ private fun JobsScreen(profile: LodestoneProfile?) {
     )
     Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(14.dp))
-        Section("JOBS & CLASSES")
+        Section("JOBS & PROGRESSION")
         if (profile == null) {
             Text("Recherche un personnage pour charger ses niveaux de jobs.", color = Muted, fontSize = 12.sp)
         } else if (profile.jobs.isEmpty()) {
             Text("Les niveaux de jobs n'ont pas pu être lus sur cette page Lodestone.", color = Muted, fontSize = 12.sp)
             Text(profile.diagnostics, color = Muted, fontSize = 10.sp)
         } else {
+            val combatCategories = categories.take(5)
+            val combatJobs = profile.jobs.filter { jobCategory(it.name) in combatCategories }
+            val craftJobs = profile.jobs.filter { jobCategory(it.name) == "DISCIPLINES DE LA MAIN" }
+            val gatherJobs = profile.jobs.filter { jobCategory(it.name) == "DISCIPLINES DE LA TERRE" }
+            val knownJobs = profile.jobs.count { it.level >= 0 }
+            val maxLevelJobs = profile.jobs.count { it.level >= 100 }
+            val activeKey = profile.activeJob?.lowercase()?.filter { it.isLetterOrDigit() }
+            val activeJob = profile.jobs.firstOrNull {
+                val key = it.name.lowercase().filter { ch -> ch.isLetterOrDigit() }
+                !activeKey.isNullOrBlank() && (key == activeKey || key.contains(activeKey) || activeKey.contains(key))
+            }
+
+            if (!profile.activeJob.isNullOrBlank()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                        .background(Panel2, RoundedCornerShape(14.dp))
+                        .border(1.dp, Gold.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (activeJob?.icon.isNullOrBlank()) {
+                        Box(Modifier.size(42.dp).background(Panel, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+                            Text("✧", color = Gold, fontSize = 22.sp)
+                        }
+                    } else {
+                        AsyncImage(model = activeJob?.icon, contentDescription = profile.activeJob, modifier = Modifier.size(42.dp), contentScale = ContentScale.Fit)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("JOB ACTIF", color = Gold, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text(profile.activeJob, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("Niv. ${profile.activeLevel ?: activeJob?.level ?: "—"}", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf(
+                    "COMBAT" to combatJobs,
+                    "ARTISANAT" to craftJobs,
+                    "RÉCOLTE" to gatherJobs
+                ).forEach { (label, jobs) ->
+                    Column(
+                        Modifier.weight(1f).background(Panel, RoundedCornerShape(11.dp)).padding(vertical = 10.dp, horizontal = 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(label, color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("${jobs.count { it.level >= 0 }}/${jobs.size}", color = Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Text("$knownJobs/${profile.jobs.size} niveaux lus • $maxLevelJobs jobs niveau 100", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+
             categories.forEach { category ->
-                // Ne pas trier par niveau : on conserve l'ordre officiel des icônes Lodestone.
                 val jobsInCategory = profile.jobs.filter { jobCategory(it.name) == category }
                 if (jobsInCategory.isNotEmpty()) {
                     Section(category)
-                    jobsInCategory.chunked(8).forEach { rowJobs ->
+                    jobsInCategory.chunked(4).forEach { rowJobs ->
                         Row(
-                            Modifier.fillMaxWidth().padding(vertical = 1.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             rowJobs.forEach { job ->
+                                val isActive = !activeKey.isNullOrBlank() &&
+                                    job.name.lowercase().filter { it.isLetterOrDigit() }.let { key ->
+                                        key == activeKey || key.contains(activeKey) || activeKey.contains(key)
+                                    }
                                 Column(
-                                    Modifier.weight(1f).padding(vertical = 2.dp, horizontal = 1.dp),
+                                    Modifier.weight(1f)
+                                        .then(if (isActive) Modifier.background(Panel2, RoundedCornerShape(10.dp)).border(1.dp, Gold, RoundedCornerShape(10.dp)) else Modifier.background(Panel, RoundedCornerShape(10.dp)))
+                                        .padding(vertical = 7.dp, horizontal = 3.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     if (!job.icon.isNullOrBlank()) {
-                                        AsyncImage(model = job.icon, contentDescription = job.name, modifier = Modifier.size(36.dp), contentScale = ContentScale.Fit)
+                                        AsyncImage(model = job.icon, contentDescription = job.name, modifier = Modifier.size(38.dp), contentScale = ContentScale.Fit)
                                     } else {
-                                        Box(Modifier.size(36.dp).background(Panel2, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(38.dp).background(Panel2, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
                                             Text("✧", color = Gold, fontSize = 20.sp)
                                         }
                                     }
+                                    Text(job.name, color = if (isActive) Gold else Color.White, fontSize = 8.sp, fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium, maxLines = 2, minLines = 2, lineHeight = 9.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        when { job.level < 0 -> "?"; job.level == 0 -> "—"; else -> job.level.toString() },
+                                        when { job.level < 0 -> "?"; job.level == 0 -> "—"; else -> "Nv. ${job.level}" },
                                         color = if (job.level > 0) Gold else Muted,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
+                                    if (job.level >= 0) {
+                                        LinearProgressIndicator(
+                                            progress = { (job.level.coerceIn(0, 100) / 100f) },
+                                            modifier = Modifier.fillMaxWidth(0.82f).height(3.dp),
+                                            color = if (isActive) Gold else Violet,
+                                            trackColor = Night
+                                        )
+                                    }
                                 }
                             }
-                            repeat(8 - rowJobs.size) { Spacer(Modifier.weight(1f)) }
+                            repeat(4 - rowJobs.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
