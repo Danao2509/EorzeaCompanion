@@ -284,18 +284,29 @@ object LodestoneRepository {
      * Le Lodestone donne l'objet équipé, mais ses pages de détail ne publient pas toujours
      * les lignes de statistiques avec une structure HTML stable.
      */
-    private suspend fun loadItemStatsFromXivApi(itemName: String): ItemStatsResult = withContext(Dispatchers.IO) {
+    private suspend fun loadItemStatsFromXivApi(itemName: String, equippedItemLevel: Int?): ItemStatsResult = withContext(Dispatchers.IO) {
         runCatching {
             val query = URLEncoder.encode("Name=\"$itemName\"", "UTF-8")
-            val searchUrl = "https://v2.xivapi.com/api/search?sheets=Item&language=fr&fields=Name&query=$query"
+            val searchUrl = "https://v2.xivapi.com/api/search?sheets=Item&language=fr&fields=Name,LevelItem&query=$query"
             val searchBody = connect(searchUrl).ignoreContentType(true).execute().body()
             val searchJson = org.json.JSONObject(searchBody)
             val results = searchJson.optJSONArray("results") ?: return@runCatching ItemStatsResult(emptyList(), null)
             if (results.length() == 0) return@runCatching ItemStatsResult(emptyList(), null)
-            val itemId = results.optJSONObject(0)?.optInt("row_id", 0) ?: 0
+            val exactMatches = (0 until results.length()).mapNotNull { index ->
+                results.optJSONObject(index)?.let { result ->
+                    val resultFields = result.optJSONObject("fields")
+                    val resultName = resultFields?.optString("Name").orEmpty()
+                    val level = resultFields?.optInt("LevelItem", -1) ?: -1
+                    Triple(result, resultName, level)
+                }
+            }.filter { it.second.equals(itemName, ignoreCase = true) }
+            val chosen = exactMatches.firstOrNull { it.third == equippedItemLevel }
+                ?: exactMatches.firstOrNull()
+                ?: results.optJSONObject(0)
+            val itemId = chosen?.optInt("row_id", 0) ?: 0
             if (itemId <= 0) return@runCatching ItemStatsResult(emptyList(), null)
 
-            val fields = "Name,LevelItem,BaseParam[].Name,BaseParamValue,MateriaSlotCount,IsAdvancedMeldingPermitted,PhysicalDamage,MagicalDamage,Defense,MagicDefense,Delay,BlockRate,Block"
+            val fields = "Name,Description,LevelItem,BaseParam[].Name,BaseParamValue,MateriaSlotCount,IsAdvancedMeldingPermitted,PhysicalDamage,MagicalDamage,Defense,MagicDefense,Delay,BlockRate,Block"
             val detailUrl = "https://v2.xivapi.com/api/sheet/Item/$itemId?language=fr&fields=" +
                 URLEncoder.encode(fields, "UTF-8")
             val detailBody = connect(detailUrl).ignoreContentType(true).execute().body()
@@ -316,6 +327,19 @@ object LodestoneRepository {
             listOf("PhysicalDamage" to "Dégâts physiques", "MagicalDamage" to "Dégâts magiques", "Defense" to "Défense", "MagicDefense" to "Défense magique", "Delay" to "Délai", "BlockRate" to "Taux de blocage", "Block" to "Puissance de blocage").forEach { (key, label) ->
                 val value = itemFields.optInt(key, 0)
                 if (value > 0) stats.add("$label : $value")
+            }
+            // La description provient des données officielles du client via XIVAPI.
+            // Elle peut contenir des effets particuliers (par exemple un bonus d'EXP).
+            val description = itemFields.optString("Description").trim()
+            if (description.isNotBlank()) {
+                description.split(Regex("\\n+"))
+                    .map { it.replace(Regex("\\s+"), " ").trim() }
+                    .filter { it.isNotBlank() }
+                    .forEach { line ->
+                        if (!stats.any { it.equals(line, ignoreCase = true) }) {
+                            stats += "Description — $line"
+                        }
+                    }
             }
             ItemStatsResult(stats, itemFields.optInt("MateriaSlotCount", -1).takeIf { it >= 0 })
         }.getOrDefault(ItemStatsResult(emptyList(), null))
@@ -399,7 +423,7 @@ object LodestoneRepository {
             // Priorité au HTML officiel ; si ses sélecteurs ne remontent rien,
             // récupération des caractéristiques de base via la base de données XIVAPI.
             val itemMetadata = if (slot == "Cristal de job") ItemStatsResult(parseSoulCrystalDetails(doc), null)
-                else loadItemStatsFromXivApi(name)
+                else loadItemStatsFromXivApi(name, itemLevel)
             val resolvedStats = (statRows + itemMetadata.stats).distinct()
             results += LodestoneGear(slot, name, itemLevel, icon, resolvedStats, emptyList(), itemMetadata.materiaSlots)
         }
