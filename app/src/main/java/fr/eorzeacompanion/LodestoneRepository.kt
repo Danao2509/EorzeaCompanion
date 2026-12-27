@@ -207,11 +207,13 @@ object LodestoneRepository {
         val gear = gearResult.first.map { item ->
             val slotIndex = gearSlots.indexOf(item.slot)
             val tooltip = if (slotIndex >= 0) doc.selectFirst(".icon-c--$slotIndex .db-tooltip") else null
-            val details = tooltip?.wholeText()?.lines()
-                ?.map { it.replace(Regex("\\s+"), " ").trim() }
-                ?.filter { it.isNotBlank() && it != item.name && !it.equals(item.slot, true) }
-                ?.distinct()
-                .orEmpty()
+            val details = item.stats.ifEmpty {
+                tooltip?.wholeText()?.lines()
+                    ?.map { it.replace(Regex("\\s+"), " ").trim() }
+                    ?.filter { it.isNotBlank() && it != item.name && !it.equals(item.slot, true) }
+                    ?.distinct()
+                    .orEmpty()
+            }
             item.copy(stats = details)
         }
         val gearSlotsFound = gear.size
@@ -292,7 +294,28 @@ object LodestoneRepository {
             val iconNode = doc.selectFirst("img.db-view__header__item-image--icon")
             val icon = iconNode?.let { it.absUrl("src").ifBlank { it.absUrl("data-src") } }
                 ?.takeIf { it.startsWith("http") }
-            results += LodestoneGear(slot, name, itemLevel, icon)
+
+            // Les pages de détail Lodestone exposent les bonus dans des lignes de paramètres.
+            // On lit les tableaux et blocs de paramètres plutôt que le tooltip du profil,
+            // qui ne contient pas les statistiques complètes.
+            val statRows = doc.select(
+                ".db-view__item__param tr, .db-view__item__param__list tr, " +
+                    ".db-view__item__detail tr, .db-view__item__status tr, " +
+                    "table.db-view__item__param tr, .db-view__item__param li"
+            ).mapNotNull { row ->
+                val cells = row.select("th, td").map { it.text().replace(Regex("\\s+"), " ").trim() }
+                    .filter { it.isNotBlank() }
+                when {
+                    cells.size >= 2 -> "${cells.first()} : ${cells.drop(1).joinToString(" / ")}"
+                    else -> row.text().replace(Regex("\\s+"), " ").trim().takeIf { it.isNotBlank() }
+                }
+            }.filter { line ->
+                line.length <= 100 && !line.equals(name, true) &&
+                    !line.contains("Niveau d'objet", true) &&
+                    !line.contains("Informations", true)
+            }.distinct()
+
+            results += LodestoneGear(slot, name, itemLevel, icon, statRows)
         }
         results to successfulResponses
     }
