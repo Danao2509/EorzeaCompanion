@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
+import coil.request.ImageRequest
+import coil.request.CachePolicy
 import coil.compose.rememberAsyncImagePainter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalUriHandler
@@ -40,11 +42,20 @@ private val Gold = Color(0xFFD8B66A)
 private val Violet = Color(0xFF9A83E8)
 private val Muted = Color(0xFF9AA7BD)
 
-private fun refreshedCharacterImage(url: String?, profile: LodestoneProfile?): String? {
+private fun refreshedCharacterImage(context: android.content.Context, url: String?, profile: LodestoneProfile?): ImageRequest? {
     if (url.isNullOrBlank()) return null
     val refreshKey = "${profile?.activeJob.orEmpty()}-${profile?.activeLevel ?: 0}"
     val separator = if (url.contains("?")) "&" else "?"
-    return "$url${separator}ec_refresh=$refreshKey"
+    val refreshedUrl = "$url${separator}ec_refresh=$refreshKey"
+    // Lodestone peut republier une apparence sous la même URL : on désactive
+    // les caches Coil pour les portraits afin de toujours relire l'image distante.
+    return ImageRequest.Builder(context)
+        .data(refreshedUrl)
+        .memoryCachePolicy(CachePolicy.DISABLED)
+        .diskCachePolicy(CachePolicy.DISABLED)
+        .networkCachePolicy(CachePolicy.DISABLED)
+        .crossfade(false)
+        .build()
 }
 
 class MainActivity : ComponentActivity() {
@@ -320,13 +331,14 @@ private fun SearchBox(
 
 @Composable
 private fun CharacterScreen(profile: LodestoneProfile?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val uriHandler = LocalUriHandler.current
     Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(15.dp))
         Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.linearGradient(listOf(Color(0xFF293451), Color(0xFF171A30), Color(0xFF38294B))), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!profile?.avatar.isNullOrBlank()) {
-                    AsyncImage(model = refreshedCharacterImage(profile?.avatar, profile), contentDescription = "Portrait Lodestone", modifier = Modifier.size(100.dp).background(Panel2, CircleShape), contentScale = ContentScale.Crop)
+                    AsyncImage(model = refreshedCharacterImage(context, profile?.avatar, profile), contentDescription = "Portrait Lodestone", modifier = Modifier.size(100.dp).background(Panel2, CircleShape), contentScale = ContentScale.Crop)
                 } else {
                     Box(Modifier.size(100.dp).background(Brush.linearGradient(listOf(Color(0xFF6D5B91), Color(0xFF26334F))), CircleShape), contentAlignment = Alignment.Center) { Text("⚔", fontSize = 52.sp, color = Gold) }
                 }
@@ -407,6 +419,7 @@ private fun Info(label: String, value: String) {
 
 @Composable
 private fun EquipmentScreen(profile: LodestoneProfile?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var selectedGear by remember { mutableStateOf<LodestoneGear?>(null) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(15.dp))
@@ -479,14 +492,14 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                         ) {
                             if (!profile.banner.isNullOrBlank()) {
                                 AsyncImage(
-                                    model = refreshedCharacterImage(profile.banner, profile),
+                                    model = refreshedCharacterImage(context, profile.banner, profile),
                                     contentDescription = "Personnage en pied",
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop
                                 )
                             } else if (!profile.avatar.isNullOrBlank()) {
                                 AsyncImage(
-                                    model = refreshedCharacterImage(profile.avatar, profile),
+                                    model = refreshedCharacterImage(context, profile.avatar, profile),
                                     contentDescription = "Portrait du personnage",
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop
