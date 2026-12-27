@@ -184,9 +184,11 @@ object LodestoneRepository {
         val avatar = absoluteImage(doc, ".frame__chara__face > img")
             ?: doc.selectFirst("meta[property=og:image]")?.attr("content")?.takeIf { it.startsWith("http") }
         // Image du personnage en pied, extraite de la page actuelle uniquement.
-        val portrait = doc.selectFirst(".character__detail__image a")?.absUrl("href")
-            ?.takeIf { it.startsWith("http") }
+        val portrait = absoluteImage(doc, ".character__detail__image img")
+            ?: doc.selectFirst(".character__detail__image a")?.absUrl("href")
+                ?.takeIf { it.startsWith("http") }
             ?: absoluteImage(doc, ".js__image_popup > img")
+            ?: avatar
         val worldText = doc.selectFirst("p.frame__chara__world")?.text().orEmpty()
         val worldMatch = Regex("^(.+?)\\s+\\[([^]]+)]").find(worldText)
         val world = worldMatch?.groupValues?.getOrNull(1)?.trim() ?: character.world
