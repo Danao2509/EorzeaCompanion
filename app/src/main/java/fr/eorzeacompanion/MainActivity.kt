@@ -40,6 +40,13 @@ private val Gold = Color(0xFFD8B66A)
 private val Violet = Color(0xFF9A83E8)
 private val Muted = Color(0xFF9AA7BD)
 
+private fun refreshedCharacterImage(url: String?, profile: LodestoneProfile?): String? {
+    if (url.isNullOrBlank()) return null
+    val refreshKey = "${profile?.activeJob.orEmpty()}-${profile?.activeLevel ?: 0}"
+    val separator = if (url.contains("?")) "&" else "?"
+    return "$url${separator}ec_refresh=$refreshKey"
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -319,7 +326,7 @@ private fun CharacterScreen(profile: LodestoneProfile?) {
         Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.linearGradient(listOf(Color(0xFF293451), Color(0xFF171A30), Color(0xFF38294B))), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!profile?.avatar.isNullOrBlank()) {
-                    AsyncImage(model = profile?.avatar, contentDescription = "Portrait Lodestone", modifier = Modifier.size(100.dp).background(Panel2, CircleShape), contentScale = ContentScale.Crop)
+                    AsyncImage(model = refreshedCharacterImage(profile?.avatar, profile), contentDescription = "Portrait Lodestone", modifier = Modifier.size(100.dp).background(Panel2, CircleShape), contentScale = ContentScale.Crop)
                 } else {
                     Box(Modifier.size(100.dp).background(Brush.linearGradient(listOf(Color(0xFF6D5B91), Color(0xFF26334F))), CircleShape), contentAlignment = Alignment.Center) { Text("⚔", fontSize = 52.sp, color = Gold) }
                 }
@@ -472,14 +479,14 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                         ) {
                             if (!profile.banner.isNullOrBlank()) {
                                 AsyncImage(
-                                    model = profile.banner,
+                                    model = refreshedCharacterImage(profile.banner, profile),
                                     contentDescription = "Personnage en pied",
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop
                                 )
                             } else if (!profile.avatar.isNullOrBlank()) {
                                 AsyncImage(
-                                    model = profile.avatar,
+                                    model = refreshedCharacterImage(profile.avatar, profile),
                                     contentDescription = "Portrait du personnage",
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop
