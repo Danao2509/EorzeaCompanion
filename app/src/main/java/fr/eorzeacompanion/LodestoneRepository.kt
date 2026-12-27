@@ -23,7 +23,9 @@ data class LodestoneGear(
     val name: String,
     val itemLevel: Int?,
     val icon: String? = null,
-    val stats: List<String> = emptyList()
+    val stats: List<String> = emptyList(),
+    val materia: List<String> = emptyList(),
+    val materiaSlots: Int? = null
 )
 
 data class LodestoneProfile(
@@ -207,14 +209,14 @@ object LodestoneRepository {
         val gear = gearResult.first.map { item ->
             val slotIndex = gearSlots.indexOf(item.slot)
             val tooltip = if (slotIndex >= 0) doc.selectFirst(".icon-c--$slotIndex .db-tooltip") else null
-            val details = item.stats.ifEmpty {
-                tooltip?.wholeText()?.lines()
-                    ?.map { it.replace(Regex("\\s+"), " ").trim() }
-                    ?.filter { it.isNotBlank() && it != item.name && !it.equals(item.slot, true) }
-                    ?.distinct()
-                    .orEmpty()
-            }
-            item.copy(stats = details)
+            val details = (item.stats + tooltip?.select("ul:nth-of-type(1) li, ul:nth-of-type(1) > li")?.map { it.text().replace(Regex("\\s+"), " ").trim() }.orEmpty())
+                .filter { it.isNotBlank() && it != item.name && !it.equals(item.slot, true) }
+                .distinct()
+            val materia = tooltip?.select("ul:nth-of-type(2) > li")?.mapNotNull { li ->
+                li.selectFirst("div:nth-child(2)")?.text()?.replace(Regex("\\s+"), " ")?.trim()
+                    ?.takeIf { it.isNotBlank() && !it.equals("Aucune", true) }
+            }?.distinct().orEmpty()
+            item.copy(stats = details, materia = materia)
         }
         val gearSlotsFound = gear.size
         val gearTooltipsFound = gearResult.second
@@ -292,7 +294,7 @@ object LodestoneRepository {
             val itemId = results.optJSONObject(0)?.optInt("row_id", 0) ?: 0
             if (itemId <= 0) return@runCatching emptyList<String>()
 
-            val fields = "Name,LevelItem,BaseParam[].Name,BaseParamValue"
+            val fields = "Name,LevelItem,BaseParam[].Name,BaseParamValue,MateriaSlotCount,IsAdvancedMeldingPermitted,PhysicalDamage,MagicalDamage,Defense,MagicDefense,Delay,BlockRate,Block"
             val detailUrl = "https://v2.xivapi.com/api/sheet/Item/$itemId?language=fr&fields=" +
                 URLEncoder.encode(fields, "UTF-8")
             val detailBody = connect(detailUrl).ignoreContentType(true).execute().body()
@@ -309,6 +311,10 @@ object LodestoneRepository {
                 if (statName.isNotBlank() && statValue > 0) {
                     stats += "$statName : $statValue"
                 }
+            }
+            listOf("PhysicalDamage" to "Dégâts physiques", "MagicalDamage" to "Dégâts magiques", "Defense" to "Défense", "MagicDefense" to "Défense magique", "Delay" to "Délai", "BlockRate" to "Taux de blocage", "Block" to "Puissance de blocage").forEach { (key, label) ->
+                val value = itemFields.optInt(key, 0)
+                if (value > 0) stats.add("$label : $value")
             }
             stats
         }.getOrDefault(emptyList())
