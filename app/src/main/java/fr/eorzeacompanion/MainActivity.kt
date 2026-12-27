@@ -463,25 +463,24 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                         }
                         Box(
                             Modifier.fillMaxWidth().weight(1f)
-                                .background(Brush.verticalGradient(listOf(Color(0xFF273653), Color(0xFF17233A), Color(0xFF26314B))), RoundedCornerShape(14.dp)),
+                                .background(Night, RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (!profile.avatar.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = profile.avatar,
-                                    contentDescription = "Portrait du personnage",
-                                    modifier = Modifier.size(118.dp),
-                                    contentScale = ContentScale.Crop
-                                )
-                            }
                             if (!profile.banner.isNullOrBlank()) {
                                 AsyncImage(
                                     model = profile.banner,
                                     contentDescription = "Personnage en pied",
-                                    modifier = Modifier.fillMaxSize().padding(4.dp),
-                                    contentScale = ContentScale.Fit
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
                                 )
-                            } else if (profile.avatar.isNullOrBlank()) {
+                            } else if (!profile.avatar.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = profile.avatar,
+                                    contentDescription = "Portrait du personnage",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
                                 Text("✦", color = Gold, fontSize = 64.sp)
                             }
                         }
