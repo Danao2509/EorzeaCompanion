@@ -44,13 +44,10 @@ private val Muted = Color(0xFF9AA7BD)
 
 private fun refreshedCharacterImage(context: android.content.Context, url: String?, profile: LodestoneProfile?): ImageRequest? {
     if (url.isNullOrBlank()) return null
-    val refreshKey = "${profile?.activeJob.orEmpty()}-${profile?.activeLevel ?: 0}"
-    val separator = if (url.contains("?")) "&" else "?"
-    val refreshedUrl = "$url${separator}ec_refresh=$refreshKey"
-    // Lodestone peut republier une apparence sous la même URL : on désactive
-    // les caches Coil pour les portraits afin de toujours relire l'image distante.
+    // Conserver l'URL Lodestone intacte : certains CDN refusent les paramètres ajoutés.
+    // Les caches Coil sont désactivés pour forcer le rechargement de l'image.
     return ImageRequest.Builder(context)
-        .data(refreshedUrl)
+        .data(url)
         .memoryCachePolicy(CachePolicy.DISABLED)
         .diskCachePolicy(CachePolicy.DISABLED)
         .networkCachePolicy(CachePolicy.DISABLED)
