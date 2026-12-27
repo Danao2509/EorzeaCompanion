@@ -393,7 +393,7 @@ object LodestoneRepository {
             // récupération des caractéristiques de base via la base de données XIVAPI.
             val resolvedStats = if (slot == "Cristal de job") {
                 parseSoulCrystalDetails(doc)
-            } else if (statRows.isNotEmpty()) statRows {
+            } else if (statRows.isNotEmpty()) {
                 statRows
             } else {
                 loadItemStatsFromXivApi(name)
