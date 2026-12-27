@@ -300,8 +300,8 @@ object LodestoneRepository {
                     Triple(result, resultName, level)
                 }
             }.filter { it.second.equals(itemName, ignoreCase = true) }
-            val chosen = exactMatches.firstOrNull { it.third == equippedItemLevel }
-                ?: exactMatches.firstOrNull()
+            val chosen = exactMatches.firstOrNull { it.third == equippedItemLevel }?.first
+                ?: exactMatches.firstOrNull()?.first
                 ?: results.optJSONObject(0)
             val itemId = chosen?.optInt("row_id", 0) ?: 0
             if (itemId <= 0) return@runCatching ItemStatsResult(emptyList(), null)
