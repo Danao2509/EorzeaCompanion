@@ -429,7 +429,7 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                 val rightItems = rightSlots.mapNotNull { gearBySlot[it] }
 
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 280.dp).background(
+                    Modifier.fillMaxWidth().height(440.dp).background(
                         Brush.verticalGradient(listOf(Color(0xFF111A2B), Color(0xFF0C1221))),
                         RoundedCornerShape(18.dp)
                     ).padding(horizontal = 5.dp, vertical = 8.dp),
@@ -461,27 +461,27 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             profile.activeLevel?.let { Text("Niv. $it", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                         }
-                        val fullBodyPainter = rememberAsyncImagePainter(profile.banner)
                         Box(
                             Modifier.fillMaxWidth().weight(1f)
                                 .background(Brush.verticalGradient(listOf(Color(0xFF273653), Color(0xFF17233A), Color(0xFF26314B))), RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (!profile.banner.isNullOrBlank() && fullBodyPainter.state is AsyncImagePainter.State.Success) {
-                                Image(
-                                    painter = fullBodyPainter,
-                                    contentDescription = "Personnage équipé",
-                                    modifier = Modifier.fillMaxSize().padding(4.dp),
-                                    contentScale = ContentScale.Fit
-                                )
-                            } else if (!profile.avatar.isNullOrBlank()) {
+                            if (!profile.avatar.isNullOrBlank()) {
                                 AsyncImage(
                                     model = profile.avatar,
                                     contentDescription = "Portrait du personnage",
                                     modifier = Modifier.size(118.dp),
                                     contentScale = ContentScale.Crop
                                 )
-                            } else {
+                            }
+                            if (!profile.banner.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = profile.banner,
+                                    contentDescription = "Personnage en pied",
+                                    modifier = Modifier.fillMaxSize().padding(4.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            } else if (profile.avatar.isNullOrBlank()) {
                                 Text("✦", color = Gold, fontSize = 64.sp)
                             }
                         }
