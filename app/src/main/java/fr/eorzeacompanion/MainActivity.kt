@@ -497,37 +497,42 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 5.dp))
             }
 
-            val combatJobs = profile.jobs.filter {
-                jobCategory(it.name) in listOf("TANKS", "SOIGNEURS", "DPS DE MÊLÉE", "DPS PHYSIQUES À DISTANCE", "DPS MAGIQUES À DISTANCE")
-            }
-            if (combatJobs.isNotEmpty()) {
-                Section("NIVEAUX DES JOBS")
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    combatJobs.forEach { job ->
-                        Column(
-                            Modifier.width(54.dp).background(Panel, RoundedCornerShape(10.dp)).padding(6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            if (!job.icon.isNullOrBlank()) {
-                                AsyncImage(model = job.icon, contentDescription = job.name, modifier = Modifier.size(30.dp), contentScale = ContentScale.Fit)
-                            } else {
-                                Box(Modifier.size(30.dp).background(Panel2, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
-                                    Text("✧", color = Gold, fontSize = 18.sp)
-                                }
+            val equipmentStatEntries = profile.gear.flatMap { gear ->
+                gear.stats.mapNotNull { line ->
+                    val match = Regex("^\\s*(.+?)\\s*[:：]\\s*(\\d+)\\s*$").find(line)
+                    match?.let { it.groupValues[1].trim() to (it.groupValues[2].toIntOrNull() ?: 0) }
+                }
+            }.filter { it.first.isNotBlank() && it.second > 0 }
+            val totalEquipmentStats = equipmentStatEntries
+                .groupBy { it.first.lowercase() }
+                .map { (_, entries) -> entries.first().first to entries.sumOf { it.second } }
+                .sortedBy { it.first.lowercase() }
+
+            Section("STATISTIQUES CUMULÉES DE L'ÉQUIPEMENT")
+            if (totalEquipmentStats.isEmpty()) {
+                Text("Les statistiques des pièces équipées n'ont pas pu être récupérées.", color = Muted, fontSize = 12.sp)
+            } else {
+                val coveredPieces = profile.gear.count { it.stats.isNotEmpty() }
+                Text("$coveredPieces pièce(s) avec statistiques récupérées", color = Muted, fontSize = 10.sp,
+                    modifier = Modifier.padding(bottom = 8.dp))
+                totalEquipmentStats.chunked(2).forEach { rowStats ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowStats.forEach { (name, value) ->
+                            Column(
+                                Modifier.weight(1f).padding(bottom = 8.dp)
+                                    .background(Panel, RoundedCornerShape(12.dp)).padding(11.dp)
+                            ) {
+                                Text(name, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(value.toString(), color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             }
-                            Text(
-                                if (job.level > 0) job.level.toString() else if (job.level == 0) "—" else "?",
-                                color = if (job.level > 0) Gold else Muted,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(job.name, color = Muted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        if (rowStats.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
+                Text(
+                    "Somme des caractéristiques de base indiquées sur les pièces équipées. Les statistiques naturelles du personnage et les bonus de matérias ne sont pas inclus.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp
+                )
             }
         }
         Spacer(Modifier.height(16.dp))
