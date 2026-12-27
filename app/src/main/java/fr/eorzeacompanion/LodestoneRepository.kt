@@ -22,7 +22,8 @@ data class LodestoneGear(
     val slot: String,
     val name: String,
     val itemLevel: Int?,
-    val icon: String? = null
+    val icon: String? = null,
+    val stats: List<String> = emptyList()
 )
 
 data class LodestoneProfile(
@@ -202,7 +203,17 @@ object LodestoneRepository {
         val jobResult = loadJobs(profileUrl)
         val jobs = jobResult.first
         val gearResult = loadGearset(character.id)
-        val gear = gearResult.first
+        // Les tooltips d'équipement sont intégrés au HTML du profil Lodestone.
+        val gear = gearResult.first.map { item ->
+            val slotIndex = gearSlots.indexOf(item.slot)
+            val tooltip = if (slotIndex >= 0) doc.selectFirst(".icon-c--$slotIndex .db-tooltip") else null
+            val details = tooltip?.wholeText()?.lines()
+                ?.map { it.replace(Regex("\\s+"), " ").trim() }
+                ?.filter { it.isNotBlank() && it != item.name && !it.equals(item.slot, true) }
+                ?.distinct()
+                .orEmpty()
+            item.copy(stats = details)
+        }
         val gearSlotsFound = gear.size
         val gearTooltipsFound = gearResult.second
         val diagnostics = listOf(
