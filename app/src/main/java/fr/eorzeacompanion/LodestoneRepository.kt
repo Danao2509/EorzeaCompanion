@@ -65,7 +65,7 @@ private data class JobSelector(val label: String, val selector: String)
 object LodestoneRepository {
     private const val BASE = "https://fr.finalfantasyxiv.com"
     private const val NEWS = "https://lodestonenews.com/news/topics?locale=fr&limit=20"
-    private const val AGENT = "Mozilla/5.0 (Android 16; Mobile; rv:147.0) Gecko/147.0 Firefox/147.0 (EorzeaCompanion/0.4.0; +https://github.com/Danao2509/EorzeaCompanion)"
+    private const val AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 10_15_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.1.1 Mobile/14E304 Safari/605.1.15"
 
     private val jobSelectors = linkedMapOf(
         "PALADIN" to JobSelector("Paladin", ".character__content > div:nth-child(2) > div:nth-child(1) > ul:nth-child(2) > li:nth-child(1) > div:nth-child(2)"),
