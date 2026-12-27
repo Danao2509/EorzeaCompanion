@@ -568,30 +568,54 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                         }
                     }
                     HorizontalDivider(color = Panel2)
+                    val descriptionLines = item.stats.filter { it.startsWith("Description —") }
+                        .map { it.removePrefix("Description —").trim() }
+                    val attributeLines = item.stats.filterNot { it.startsWith("Description —") }
                     Text("CARACTÉRISTIQUES & BONUS", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    if (item.stats.isNotEmpty()) {
-                        item.stats.forEach { line ->
-                            Text(line, color = Color.White, fontSize = 12.sp, lineHeight = 17.sp,
-                                modifier = Modifier.fillMaxWidth())
+                    if (attributeLines.isNotEmpty()) {
+                        attributeLines.chunked(2).forEach { pair ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                pair.forEach { line ->
+                                    Text(line, color = Color.White, fontSize = 11.sp, lineHeight = 16.sp,
+                                        modifier = Modifier.weight(1f))
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
                         }
                     } else {
                         Text("Les caractéristiques détaillées ne sont pas encore disponibles pour cet objet.",
                             color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
                     }
+                    descriptionLines.forEach { effect ->
+                        Text(effect, color = Gold, fontSize = 11.sp, lineHeight = 16.sp,
+                            fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth())
+                    }
                     if (item.slot != "Cristal de job") {
                         HorizontalDivider(color = Panel2)
                         Text("CHASSES & MATÉRIAS", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         val slotCount = item.materiaSlots
-                        Text(slotCount?.let { "Emplacements disponibles : $it" } ?: "Emplacements de matéria",
-                            color = Muted, fontSize = 11.sp)
+                        if (slotCount != null && slotCount > 0) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                repeat(slotCount.coerceAtMost(5)) { index ->
+                                    val filled = index < item.materia.size
+                                    Box(Modifier.size(13.dp)
+                                        .background(if (filled) Gold else Color.Transparent, androidx.compose.foundation.shape.CircleShape)
+                                        .border(1.dp, Gold, androidx.compose.foundation.shape.CircleShape))
+                                }
+                                Text("$slotCount chasse(s)", color = Muted, fontSize = 10.sp)
+                            }
+                        } else {
+                            Text("Nombre de chasses indisponible", color = Muted, fontSize = 10.sp)
+                        }
                         if (item.materia.isNotEmpty()) {
                             item.materia.forEach { materia ->
-                                Text(materia, color = Color.White, fontSize = 12.sp, lineHeight = 17.sp,
+                                Text(materia, color = Color.White, fontSize = 11.sp, lineHeight = 16.sp,
                                     modifier = Modifier.fillMaxWidth())
                             }
                         } else {
                             Text("Aucune matéria sertie détectée sur le profil Lodestone.",
-                                color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                                color = Muted, fontSize = 10.sp)
                         }
                     }
                 }
