@@ -314,6 +314,42 @@ object LodestoneRepository {
         }.getOrDefault(emptyList())
     }
 
+    private fun parseSoulCrystalDetails(doc: Document): List<String> {
+        val text = doc.body()?.text()?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+        if (text.isBlank()) return emptyList()
+        val details = mutableListOf<String>()
+
+        // Les pages d'objet du Lodestone affichent le cristal comme un objet de job,
+        // sans bonus d'attributs classiques. On conserve donc ses métadonnées dédiées.
+        val type = Regex("Cristal d['’]âme", RegexOption.IGNORE_CASE)
+            .find(text)?.value
+        if (type != null) details += "Type — Cristal d’âme"
+
+        val jobCode = Regex("\\b(?:PLD|WAR|DRK|GNB|WHM|SCH|AST|SGE|MNK|DRG|NIN|SAM|RPR|VPR|BRD|MCH|DNC|BLM|SMN|RDM|PCT|BLU)\\b")
+            .find(text)?.value
+        if (jobCode != null) details += "Job — $jobCode"
+
+        val level = Regex("(?:Nv|Niveau)\\s*(\\d{1,3})", RegexOption.IGNORE_CASE)
+            .find(text)?.groupValues?.getOrNull(1)
+        if (level != null) details += "Niveau — $level"
+
+        val description = Regex("(Ce joyau unique est attribué.*?)(?=Niveau d['’]objet|Disponible à l['’]achat|$)", RegexOption.IGNORE_CASE)
+            .find(text)?.groupValues?.getOrNull(1)?.trim()
+        if (!description.isNullOrBlank()) details += "Description — $description"
+
+        if (text.contains("Indisponible à l'achat chez les PNJ", true) ||
+            text.contains("Indisponible à l’achat chez les PNJ", true)) {
+            details += "Achat chez les PNJ — Indisponible"
+        }
+        if (Regex("\\bInvendable\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) {
+            details += "Vente — Invendable"
+        }
+        if (Regex("Marchés\\s*:\\s*non", RegexOption.IGNORE_CASE).containsMatchIn(text)) {
+            details += "Marchés — Non"
+        }
+        return details.distinct()
+    }
+
     private suspend fun loadGearset(characterId: String): Pair<List<LodestoneGear>, Int> = withContext(Dispatchers.IO) {
         val results = mutableListOf<LodestoneGear>()
         var successfulResponses = 0
@@ -355,8 +391,13 @@ object LodestoneRepository {
 
             // Priorité au HTML officiel ; si ses sélecteurs ne remontent rien,
             // récupération des caractéristiques de base via la base de données XIVAPI.
-            val resolvedStats = if (statRows.isNotEmpty()) statRows
-                else loadItemStatsFromXivApi(name)
+            val resolvedStats = if (slot == "Cristal de job") {
+                parseSoulCrystalDetails(doc)
+            } else if (statRows.isNotEmpty()) statRows {
+                statRows
+            } else {
+                loadItemStatsFromXivApi(name)
+            }
             results += LodestoneGear(slot, name, itemLevel, icon, resolvedStats)
         }
         results to successfulResponses
