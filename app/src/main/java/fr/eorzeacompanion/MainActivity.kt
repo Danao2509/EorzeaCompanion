@@ -50,7 +50,6 @@ private fun refreshedCharacterImage(context: android.content.Context, url: Strin
         .data(url)
         .memoryCachePolicy(CachePolicy.DISABLED)
         .diskCachePolicy(CachePolicy.DISABLED)
-        .networkCachePolicy(CachePolicy.DISABLED)
         .crossfade(false)
         .build()
 }
