@@ -256,30 +256,85 @@ object LodestoneRepository {
     private fun normalizeJobName(value: String): String =
         value.lowercase().filter { it.isLetterOrDigit() }
 
+    // Icônes de jobs haute résolution issues du jeu, utilisées lorsque Lodestone
+    // ne fournit pas directement une URL d'image exploitable.
+    private val jobIconAssets = mapOf(
+        "Paladin" to "paladin", "Guerrier" to "warrior", "Chevalier noir" to "darkknight",
+        "Pistosabreur" to "gunbreaker", "Mage blanc" to "whitemage", "Érudit" to "scholar",
+        "Astromancien" to "astrologian", "Sage" to "sage", "Moine" to "monk",
+        "Chevalier dragon" to "dragoon", "Ninja" to "ninja", "Samouraï" to "samurai",
+        "Faucheur" to "reaper", "Rôdeur" to "viper", "Barde" to "bard",
+        "Machiniste" to "machinist", "Danseur" to "dancer", "Mage noir" to "blackmage",
+        "Invocateur" to "summoner", "Mage rouge" to "redmage", "Pictomancien" to "pictomancer",
+        "Mage bleu" to "bluemage", "Menuisier" to "carpenter", "Forgeron" to "blacksmith",
+        "Armurier" to "armorer", "Orfèvre" to "goldsmith", "Tanneur" to "leatherworker",
+        "Couturier" to "weaver", "Alchimiste" to "alchemist", "Cuisinier" to "culinarian",
+        "Mineur" to "miner", "Botaniste" to "botanist", "Pêcheur" to "fisher"
+    )
+
+    private fun fallbackJobIcon(label: String): String? {
+        val asset = jobIconAssets[label] ?: return null
+        return "https://raw.githubusercontent.com/xivapi/classjob-icons/master/icons/$asset.png"
+    }
+
     private suspend fun loadJobs(profileUrl: String): Pair<List<LodestoneJob>, String> = withContext(Dispatchers.IO) {
         val url = profileUrl.trimEnd('/') + "/class_job/"
         val response = runCatching { connect(url).execute() }.getOrNull()
             ?: return@withContext emptyList<LodestoneJob>() to "Jobs : échec réseau lors du chargement"
         val doc = response.parse()
-        val rows = doc.select("div.ldst__bg > div.character__job__role li")
+        val rows = doc.select("div.ldst__bg > div.character__job__role li, .character__job__role li")
         val parsed = rows.mapNotNull { row ->
-            val nameNode = row.selectFirst("div.character__job__name, div.character__job__name-sp") ?: return@mapNotNull null
+            val nameNode = row.selectFirst("div.character__job__name, div.character__job__name-sp, [class*=character__job__name]")
+                ?: return@mapNotNull null
             val name = nameNode.text().trim().substringBefore('(').trim()
-            val levelText = row.selectFirst("div.character__job__level")?.text()?.trim().orEmpty()
-            val level = Regex("\\d{1,3}").find(levelText)?.value?.toIntOrNull()
-                ?: if (levelText.isBlank() || levelText == "—" || levelText == "-") 0 else -1
+            if (name.isBlank()) return@mapNotNull null
+
+            val levelNode = row.selectFirst("div.character__job__level, [class*=character__job__level], [data-level]")
+            val levelText = levelNode?.let { node ->
+                node.attr("data-level").takeIf { it.isNotBlank() } ?: node.text().trim()
+            }.orEmpty()
+            val numericLevel = Regex("(?<!\\d)\\d{1,3}(?!\\d)").find(levelText)?.value?.toIntOrNull()
+            val level = when {
+                numericLevel != null -> numericLevel.coerceIn(0, 100)
+                levelText == "—" || levelText == "-" -> 0
+                else -> -1
+            }
+
             val image = row.selectFirst("img")
-            val icon = image?.let { it.absUrl("src").ifBlank { it.absUrl("data-src") } }?.takeIf { it.startsWith("http") }
-            LodestoneJob(name, level, icon)
+            val iconFromImage = image?.let { img ->
+                listOf("src", "data-src", "data-original", "data-lazy-src").firstNotNullOfOrNull { attr ->
+                    img.attr(attr).takeIf { it.isNotBlank() }?.let { raw ->
+                        if (raw.startsWith("http")) raw else if (raw.startsWith("//")) "https:$raw" else ""
+                    }?.takeIf { it.startsWith("http") }
+                } ?: img.attr("srcset").substringBefore(",").trim().substringBefore(" ") .let { raw ->
+                    when {
+                        raw.startsWith("http") -> raw
+                        raw.startsWith("//") -> "https:$raw"
+                        else -> ""
+                    }
+                }.takeIf { it.startsWith("http") }
+            }
+            val iconFromStyle = row.selectFirst("[style*=background]")?.attr("style")
+                ?.let { Regex("url\\(['\\\"]?(.*?)['\\\"]?\\)").find(it)?.groupValues?.getOrNull(1) }
+                ?.let { if (it.startsWith("//")) "https:$it" else it }
+                ?.takeIf { it.startsWith("http") }
+            LodestoneJob(name, level, iconFromImage ?: iconFromStyle)
         }
-        val byName = parsed.associateBy { normalizeJobName(it.name) }
+
+        val parsedByName = parsed.associateBy { normalizeJobName(it.name) }
         val jobs = jobSelectors.values.map { selector ->
-            byName[normalizeJobName(selector.label)] ?: parsed.firstOrNull {
-                normalizeJobName(it.name).contains(normalizeJobName(selector.label)) ||
-                    normalizeJobName(selector.label).contains(normalizeJobName(it.name))
-            } ?: LodestoneJob(selector.label, -1, null)
+            val key = normalizeJobName(selector.label)
+            val found = parsedByName[key] ?: parsed.firstOrNull {
+                val parsedName = normalizeJobName(it.name)
+                parsedName.contains(key) || key.contains(parsedName)
+            }
+            val icon = found?.icon ?: fallbackJobIcon(selector.label)
+            when {
+                found != null -> found.copy(icon = icon)
+                else -> LodestoneJob(selector.label, -1, icon)
+            }
         }
-        val diagnostics = "Jobs HTTP ${response.statusCode()} • final=${response.url()} • ${doc.title()} • lignes jobs=${rows.size} • niveaux lus=${parsed.count { it.level >= 0 }}/${parsed.size}"
+        val diagnostics = "Jobs HTTP ${response.statusCode()} • final=${response.url()} • ${doc.title()} • lignes jobs=${rows.size} • jobs reconnus=${parsed.size}/${jobSelectors.size} • niveaux lus=${parsed.count { it.level >= 0 }}/${parsed.size} • icônes de secours=${jobs.count { it.icon?.contains("raw.githubusercontent.com") == true }}"
         jobs to diagnostics
     }
 
