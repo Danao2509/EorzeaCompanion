@@ -540,27 +540,37 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
             containerColor = Panel,
             title = { Text(item.name, color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!item.icon.isNullOrBlank()) {
-                        AsyncImage(model = item.icon, contentDescription = item.name, modifier = Modifier.size(64.dp), contentScale = ContentScale.Fit)
-                        Spacer(Modifier.width(14.dp))
-                    }
-                    Column {
-                        Text(item.slot, color = Muted, fontSize = 12.sp)
-                        Text(item.itemLevel?.let { "Niveau d'objet : $it" } ?: "Niveau d'objet indisponible", color = Gold, fontSize = 13.sp)
-                    }
-                }
-                if (item.stats.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("CARACTÉRISTIQUES & BONUS", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        item.stats.forEach { line ->
-                            Text(line, color = Color.White, fontSize = 11.sp, lineHeight = 15.sp)
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        if (!item.icon.isNullOrBlank()) {
+                            AsyncImage(model = item.icon, contentDescription = item.name,
+                                modifier = Modifier.size(64.dp), contentScale = ContentScale.Fit)
+                            Spacer(Modifier.width(14.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(item.slot, color = Muted, fontSize = 12.sp)
+                            Text(item.itemLevel?.let { "Niveau d'objet : $it" } ?: "Niveau d'objet indisponible",
+                                color = Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                } else {
-                    Spacer(Modifier.height(8.dp))
-                    Text("Les caractéristiques détaillées ne sont pas exposées dans les données récupérées pour cet objet.", color = Muted, fontSize = 10.sp)
+                    HorizontalDivider(color = Panel2)
+                    Text("CARACTÉRISTIQUES & BONUS", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    if (item.stats.isNotEmpty()) {
+                        item.stats.forEach { line ->
+                            Text(line, color = Color.White, fontSize = 12.sp, lineHeight = 17.sp,
+                                modifier = Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Text("Les caractéristiques détaillées ne sont pas encore disponibles pour cet objet.",
+                            color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                    }
                 }
             },
             confirmButton = {
