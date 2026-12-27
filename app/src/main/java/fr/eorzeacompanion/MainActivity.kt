@@ -593,30 +593,36 @@ private fun JobsScreen(profile: LodestoneProfile?) {
                     .sortedByDescending { it.level }
                 if (jobsInCategory.isNotEmpty()) {
                     Section(category)
-                    jobsInCategory.forEach { job ->
+                    jobsInCategory.chunked(5).forEach { rowJobs ->
                         Row(
-                            Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                                .background(Panel, RoundedCornerShape(12.dp)).padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            if (!job.icon.isNullOrBlank()) {
-                                AsyncImage(model = job.icon, contentDescription = job.name, modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit)
-                            } else {
-                                Box(Modifier.size(32.dp).background(Panel2, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                                    Text("✧", color = Gold, fontSize = 20.sp)
+                            rowJobs.forEach { job ->
+                                Column(
+                                    Modifier.weight(1f).background(Panel, RoundedCornerShape(10.dp)).padding(vertical = 7.dp, horizontal = 3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    if (!job.icon.isNullOrBlank()) {
+                                        AsyncImage(model = job.icon, contentDescription = job.name, modifier = Modifier.size(34.dp), contentScale = ContentScale.Fit)
+                                    } else {
+                                        Box(Modifier.size(34.dp).background(Panel2, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                                            Text("✧", color = Gold, fontSize = 20.sp)
+                                        }
+                                    }
+                                    Text(
+                                        when { job.level < 0 -> "?"; job.level == 0 -> "—"; else -> job.level.toString() },
+                                        color = if (job.level > 0) Gold else Muted,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Text(job.name, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
-                            Text(when { job.level < 0 -> "DONNÉE INDISPONIBLE"; job.level == 0 -> "NON DÉBLOQUÉ"; else -> "NIV. " + job.level }, color = if (job.level <= 0) Muted else Gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            repeat(5 - rowJobs.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
-            }
-            if (profile.diagnostics.isNotBlank()) {
-                Spacer(Modifier.height(12.dp))
-                Text("DIAGNOSTIC TECHNIQUE", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(profile.diagnostics, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
             }
         }
     }
