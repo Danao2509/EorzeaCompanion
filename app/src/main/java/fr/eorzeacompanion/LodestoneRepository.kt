@@ -276,6 +276,44 @@ object LodestoneRepository {
         jobs to diagnostics
     }
 
+    /**
+     * XIVAPI fournit les caractéristiques de base des objets depuis les données du jeu.
+     * Le Lodestone donne l'objet équipé, mais ses pages de détail ne publient pas toujours
+     * les lignes de statistiques avec une structure HTML stable.
+     */
+    private suspend fun loadItemStatsFromXivApi(itemName: String): List<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val query = URLEncoder.encode("Name=\"$itemName\"", "UTF-8")
+            val searchUrl = "https://v2.xivapi.com/api/search?sheets=Item&language=fr&fields=Name&query=$query"
+            val searchBody = connect(searchUrl).ignoreContentType(true).execute().body()
+            val searchJson = org.json.JSONObject(searchBody)
+            val results = searchJson.optJSONArray("results") ?: return@runCatching emptyList<String>()
+            if (results.length() == 0) return@runCatching emptyList<String>()
+            val itemId = results.optJSONObject(0)?.optInt("row_id", 0) ?: 0
+            if (itemId <= 0) return@runCatching emptyList<String>()
+
+            val fields = "Name,LevelItem,BaseParam[].Name,BaseParamValue"
+            val detailUrl = "https://v2.xivapi.com/api/sheet/Item/$itemId?language=fr&fields=" +
+                URLEncoder.encode(fields, "UTF-8")
+            val detailBody = connect(detailUrl).ignoreContentType(true).execute().body()
+            val itemFields = org.json.JSONObject(detailBody).optJSONObject("fields")
+                ?: return@runCatching emptyList<String>()
+            val params = itemFields.optJSONArray("BaseParam") ?: JSONArray()
+            val values = itemFields.optJSONArray("BaseParamValue") ?: JSONArray()
+            val stats = mutableListOf<String>()
+            for (index in 0 until minOf(params.length(), values.length())) {
+                val param = params.optJSONObject(index) ?: continue
+                val paramFields = param.optJSONObject("fields") ?: param
+                val statName = paramFields.optString("Name").trim()
+                val statValue = values.optInt(index, 0)
+                if (statName.isNotBlank() && statValue > 0) {
+                    stats += "$statName : $statValue"
+                }
+            }
+            stats
+        }.getOrDefault(emptyList())
+    }
+
     private suspend fun loadGearset(characterId: String): Pair<List<LodestoneGear>, Int> = withContext(Dispatchers.IO) {
         val results = mutableListOf<LodestoneGear>()
         var successfulResponses = 0
@@ -315,7 +353,11 @@ object LodestoneRepository {
                     !line.contains("Informations", true)
             }.distinct()
 
-            results += LodestoneGear(slot, name, itemLevel, icon, statRows)
+            // Priorité au HTML officiel ; si ses sélecteurs ne remontent rien,
+            // récupération des caractéristiques de base via la base de données XIVAPI.
+            val resolvedStats = if (statRows.isNotEmpty()) statRows
+                else loadItemStatsFromXivApi(name)
+            results += LodestoneGear(slot, name, itemLevel, icon, resolvedStats)
         }
         results to successfulResponses
     }
