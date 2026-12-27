@@ -52,7 +52,7 @@ private fun profileToJson(profile: LodestoneProfile): String {
     val gear = org.json.JSONArray()
     profile.gear.forEach { item ->
         gear.put(org.json.JSONObject().put("slot", item.slot).put("name", item.name)
-            .put("itemLevel", item.itemLevel).put("icon", item.icon))
+            .put("itemLevel", item.itemLevel).put("icon", item.icon).put("stats", org.json.JSONArray(item.stats)))
     }
     return org.json.JSONObject()
         .put("id", profile.id).put("name", profile.name).put("world", profile.world)
@@ -75,7 +75,8 @@ private fun profileFromJson(json: String): LodestoneProfile? = try {
         gearJson.optJSONObject(i)?.let { item ->
             LodestoneGear(item.optString("slot"), item.optString("name"),
                 if (item.isNull("itemLevel")) null else item.optInt("itemLevel"),
-                item.optString("icon").takeIf(String::isNotBlank))
+                item.optString("icon").takeIf(String::isNotBlank),
+                (item.optJSONArray("stats") ?: org.json.JSONArray()).let { arr -> (0 until arr.length()).map { arr.optString(it) } })
         }
     }
     LodestoneProfile(
@@ -439,11 +440,26 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                     ) {
                         leftItems.forEach { GearIconTile(it) { selectedGear = it } }
                     }
-                    Box(
-                        Modifier.weight(2.2f).fillMaxHeight().padding(horizontal = 3.dp)
-                            .background(Brush.verticalGradient(listOf(Color(0xFF273653), Color(0xFF17233A), Color(0xFF26314B))), RoundedCornerShape(14.dp)),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        Modifier.weight(2.2f).fillMaxHeight().padding(horizontal = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
+                        if (!profile.title.isNullOrBlank()) {
+                            Text(profile.title, color = Gold, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(bottom = 5.dp)) {
+                            Text(profile.activeJob ?: "Job actif", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            profile.activeLevel?.let { Text("Niv. $it", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                        }
+                        Box(
+                            Modifier.fillMaxWidth().weight(1f)
+                                .background(Brush.verticalGradient(listOf(Color(0xFF273653), Color(0xFF17233A), Color(0xFF26314B))), RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
                         if (!profile.banner.isNullOrBlank()) {
                             AsyncImage(
                                 model = profile.banner,
@@ -460,6 +476,7 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                             )
                         } else {
                             Text("✦", color = Gold, fontSize = 64.sp)
+                        }
                         }
                     }
                     Column(
@@ -525,6 +542,18 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                         Text(item.slot, color = Muted, fontSize = 12.sp)
                         Text(item.itemLevel?.let { "Niveau d'objet : $it" } ?: "Niveau d'objet indisponible", color = Gold, fontSize = 13.sp)
                     }
+                }
+                if (item.stats.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("CARACTÉRISTIQUES & BONUS", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        item.stats.forEach { line ->
+                            Text(line, color = Color.White, fontSize = 11.sp, lineHeight = 15.sp)
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Les caractéristiques détaillées ne sont pas exposées dans les données récupérées pour cet objet.", color = Muted, fontSize = 10.sp)
                 }
             },
             confirmButton = {
