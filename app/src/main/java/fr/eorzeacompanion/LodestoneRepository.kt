@@ -300,7 +300,7 @@ object LodestoneRepository {
                 URLEncoder.encode(fields, "UTF-8")
             val detailBody = connect(detailUrl).ignoreContentType(true).execute().body()
             val itemFields = org.json.JSONObject(detailBody).optJSONObject("fields")
-                ?: return@runCatching emptyList<String>()
+                ?: return@runCatching ItemStatsResult(emptyList(), null)
             val params = itemFields.optJSONArray("BaseParam") ?: JSONArray()
             val values = itemFields.optJSONArray("BaseParamValue") ?: JSONArray()
             val stats = mutableListOf<String>()
