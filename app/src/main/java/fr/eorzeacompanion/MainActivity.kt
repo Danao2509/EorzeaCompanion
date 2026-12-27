@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -390,29 +391,93 @@ private fun Info(label: String, value: String) {
 
 @Composable
 private fun EquipmentScreen(profile: LodestoneProfile?) {
-    Column(Modifier.padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(15.dp))
         if (profile == null) {
             Text("Recherche un personnage pour afficher son équipement réel.", color = Muted, fontSize = 12.sp)
         } else {
-            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column { Text("ILVL MOYEN ESTIMÉ", color = Muted, fontSize = 10.sp); Text(profile.averageItemLevel?.toString() ?: "—", color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
-                Column(horizontalAlignment = Alignment.End) { Text("PERSONNAGE", color = Muted, fontSize = 10.sp); Text(profile.name, color = Color.White, fontSize = 13.sp) }
+            // En-tête compact inspiré de la fiche Lodestone.
+            Row(
+                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("ILVL MOYEN", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+                    Text(profile.averageItemLevel?.toString() ?: "—", color = Gold, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(profile.activeJob?.uppercase() ?: "PERSONNAGE", color = Muted, fontSize = 10.sp)
+                    Text(profile.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    profile.activeLevel?.let { Text("Niveau $it", color = Gold, fontSize = 11.sp) }
+                }
             }
+
             Section("ÉQUIPEMENT PORTÉ")
             if (profile.gear.isEmpty()) {
-                Text("Le Lodestone ne fournit pas de détail d'équipement lisible pour ce profil.", color = Muted, fontSize = 12.sp)
-                if (profile.diagnostics.isNotBlank()) {
-                    Spacer(Modifier.height(12.dp))
-                    Text("DIAGNOSTIC TECHNIQUE", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(profile.diagnostics, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
-                }
+                Text("Aucun détail d'équipement n'a pu être chargé.", color = Muted, fontSize = 12.sp)
             } else {
+                val leftSlots = listOf("Arme principale", "Tête", "Torse", "Mains", "Jambes", "Pieds")
+                val rightSlots = listOf("Arme secondaire", "Boucles d'oreilles", "Collier", "Bracelets", "Bague 1", "Bague 2", "Cristal de job")
+                val gearBySlot = profile.gear.associateBy { it.slot }
+                val leftItems = leftSlots.mapNotNull { gearBySlot[it] }
+                val rightItems = rightSlots.mapNotNull { gearBySlot[it] }
+
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 300.dp).background(
+                        Brush.verticalGradient(listOf(Color(0xFF111A2B), Color(0xFF0C1221))),
+                        RoundedCornerShape(18.dp)
+                    ).padding(horizontal = 5.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    Column(
+                        Modifier.weight(0.9f),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        leftItems.forEach { GearIconTile(it) }
+                    }
+                    Box(
+                        Modifier.weight(2.2f).fillMaxHeight().padding(horizontal = 3.dp)
+                            .background(Brush.verticalGradient(listOf(Color(0xFF273653), Color(0xFF17233A), Color(0xFF26314B))), RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!profile.banner.isNullOrBlank()) {
+                            AsyncImage(
+                                model = profile.banner,
+                                contentDescription = "Personnage équipé",
+                                modifier = Modifier.fillMaxSize().padding(4.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        } else if (!profile.avatar.isNullOrBlank()) {
+                            AsyncImage(
+                                model = profile.avatar,
+                                contentDescription = "Portrait du personnage",
+                                modifier = Modifier.size(118.dp),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Text("✦", color = Gold, fontSize = 64.sp)
+                        }
+                    }
+                    Column(
+                        Modifier.weight(0.9f),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        rightItems.forEach { GearIconTile(it) }
+                    }
+                }
+
+                // Les noms et niveaux restent lisibles sous la vue d'ensemble.
+                Spacer(Modifier.height(10.dp))
                 profile.gear.forEach { item ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Panel, RoundedCornerShape(12.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (!item.icon.isNullOrBlank()) AsyncImage(model = item.icon, contentDescription = item.slot, modifier = Modifier.size(38.dp), contentScale = ContentScale.Fit)
-                        else Box(Modifier.size(38.dp).background(Panel2, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { Text("✧", color = Gold, fontSize = 19.sp) }
-                        Spacer(Modifier.width(10.dp))
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                            .background(Panel, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Column(Modifier.weight(1f)) {
                             Text(item.slot, color = Muted, fontSize = 9.sp)
                             Text(item.name, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -421,7 +486,67 @@ private fun EquipmentScreen(profile: LodestoneProfile?) {
                     }
                 }
             }
+
+            val combatJobs = profile.jobs.filter {
+                jobCategory(it.name) in listOf("TANKS", "SOIGNEURS", "DPS PHYSIQUES • MÊLÉE", "DPS PHYSIQUES • DISTANCE", "DPS MAGIQUES", "JOBS LIMITÉS")
+            }
+            if (combatJobs.isNotEmpty()) {
+                Section("NIVEAUX DES JOBS")
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    combatJobs.forEach { job ->
+                        Column(
+                            Modifier.width(54.dp).background(Panel, RoundedCornerShape(10.dp)).padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (!job.icon.isNullOrBlank()) {
+                                AsyncImage(model = job.icon, contentDescription = job.name, modifier = Modifier.size(30.dp), contentScale = ContentScale.Fit)
+                            } else {
+                                Box(Modifier.size(30.dp).background(Panel2, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+                                    Text("✧", color = Gold, fontSize = 18.sp)
+                                }
+                            }
+                            Text(
+                                if (job.level > 0) job.level.toString() else if (job.level == 0) "—" else "?",
+                                color = if (job.level > 0) Gold else Muted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(job.name, color = Muted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
         }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun GearIconTile(item: LodestoneGear) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(42.dp).background(
+                Brush.linearGradient(listOf(Color(0xFF4779A8), Color(0xFF18365D))),
+                RoundedCornerShape(8.dp)
+            ).padding(3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!item.icon.isNullOrBlank()) {
+                AsyncImage(model = item.icon, contentDescription = item.slot, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            } else {
+                Text("✧", color = Gold, fontSize = 21.sp)
+            }
+        }
+        Text(
+            item.itemLevel?.let { it.toString() } ?: "—",
+            color = Gold,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
     }
 }
 
