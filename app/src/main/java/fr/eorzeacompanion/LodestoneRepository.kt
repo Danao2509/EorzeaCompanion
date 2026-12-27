@@ -63,6 +63,7 @@ data class LodestoneNews(
 )
 
 private data class JobSelector(val label: String, val selector: String)
+private data class ItemStatsResult(val stats: List<String>, val materiaSlots: Int?)
 
 object LodestoneRepository {
     private const val BASE = "https://fr.finalfantasyxiv.com"
@@ -283,16 +284,16 @@ object LodestoneRepository {
      * Le Lodestone donne l'objet équipé, mais ses pages de détail ne publient pas toujours
      * les lignes de statistiques avec une structure HTML stable.
      */
-    private suspend fun loadItemStatsFromXivApi(itemName: String): List<String> = withContext(Dispatchers.IO) {
+    private suspend fun loadItemStatsFromXivApi(itemName: String): ItemStatsResult = withContext(Dispatchers.IO) {
         runCatching {
             val query = URLEncoder.encode("Name=\"$itemName\"", "UTF-8")
             val searchUrl = "https://v2.xivapi.com/api/search?sheets=Item&language=fr&fields=Name&query=$query"
             val searchBody = connect(searchUrl).ignoreContentType(true).execute().body()
             val searchJson = org.json.JSONObject(searchBody)
-            val results = searchJson.optJSONArray("results") ?: return@runCatching emptyList<String>()
-            if (results.length() == 0) return@runCatching emptyList<String>()
+            val results = searchJson.optJSONArray("results") ?: return@runCatching ItemStatsResult(emptyList(), null)
+            if (results.length() == 0) return@runCatching ItemStatsResult(emptyList(), null)
             val itemId = results.optJSONObject(0)?.optInt("row_id", 0) ?: 0
-            if (itemId <= 0) return@runCatching emptyList<String>()
+            if (itemId <= 0) return@runCatching ItemStatsResult(emptyList(), null)
 
             val fields = "Name,LevelItem,BaseParam[].Name,BaseParamValue,MateriaSlotCount,IsAdvancedMeldingPermitted,PhysicalDamage,MagicalDamage,Defense,MagicDefense,Delay,BlockRate,Block"
             val detailUrl = "https://v2.xivapi.com/api/sheet/Item/$itemId?language=fr&fields=" +
@@ -316,8 +317,8 @@ object LodestoneRepository {
                 val value = itemFields.optInt(key, 0)
                 if (value > 0) stats.add("$label : $value")
             }
-            stats
-        }.getOrDefault(emptyList())
+            ItemStatsResult(stats, itemFields.optInt("MateriaSlotCount", -1).takeIf { it >= 0 })
+        }.getOrDefault(ItemStatsResult(emptyList(), null))
     }
 
     private fun parseSoulCrystalDetails(doc: Document): List<String> {
@@ -397,14 +398,10 @@ object LodestoneRepository {
 
             // Priorité au HTML officiel ; si ses sélecteurs ne remontent rien,
             // récupération des caractéristiques de base via la base de données XIVAPI.
-            val resolvedStats = if (slot == "Cristal de job") {
-                parseSoulCrystalDetails(doc)
-            } else if (statRows.isNotEmpty()) {
-                statRows
-            } else {
-                loadItemStatsFromXivApi(name)
-            }
-            results += LodestoneGear(slot, name, itemLevel, icon, resolvedStats)
+            val itemMetadata = if (slot == "Cristal de job") ItemStatsResult(parseSoulCrystalDetails(doc), null)
+                else loadItemStatsFromXivApi(name)
+            val resolvedStats = (statRows + itemMetadata.stats).distinct()
+            results += LodestoneGear(slot, name, itemLevel, icon, resolvedStats, emptyList(), itemMetadata.materiaSlots)
         }
         results to successfulResponses
     }
