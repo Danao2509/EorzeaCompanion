@@ -181,13 +181,14 @@ object LodestoneRepository {
         // Toujours utiliser les images présentes dans la page fraîchement téléchargée.
         // Ne jamais retomber sur character.avatar : cette valeur vient de l'ancienne
         // recherche et peut conserver l'apparence de l'ancien job.
-        val avatar = absoluteImage(doc, ".frame__chara__face > img")
+        val avatar = absoluteImage(doc, ".frame__chara__face img")
             ?: doc.selectFirst("meta[property=og:image]")?.attr("content")?.takeIf { it.startsWith("http") }
+            ?: character.avatar
         // Image du personnage en pied, extraite de la page actuelle uniquement.
         val portrait = absoluteImage(doc, ".character__detail__image img")
-            ?: doc.selectFirst(".character__detail__image a")?.absUrl("href")
+            ?: absoluteImage(doc, ".js__image_popup img")
+            ?: doc.selectFirst(".character__detail__image a, .js__image_popup a")?.absUrl("href")
                 ?.takeIf { it.startsWith("http") }
-            ?: absoluteImage(doc, ".js__image_popup > img")
             ?: avatar
         val worldText = doc.selectFirst("p.frame__chara__world")?.text().orEmpty()
         val worldMatch = Regex("^(.+?)\\s+\\[([^]]+)]").find(worldText)
@@ -227,6 +228,7 @@ object LodestoneRepository {
             profileFetchDiagnostic,
             "Équipement : $gearSlotsFound pièces extraites sur 13 emplacements possibles • $gearTooltipsFound réponses HTTP réussies",
             jobResult.second,
+            "Images : avatar=${avatar?.take(180) ?: "absent"} • portrait=${portrait?.take(180) ?: "absent"} • imageNodes=${doc.select(".character__detail__image img, .js__image_popup img, .frame__chara__face img").size}",
             "Page profil : ${doc.location()}"
         ).joinToString("\n")
         LodestoneProfile(
