@@ -800,7 +800,7 @@ private fun JobsScreen(profile: LodestoneProfile?) {
                                     }
                                     Text(job.name, color = if (isActive) Gold else Color.White, fontSize = 8.sp, fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium, maxLines = 2, minLines = 2, lineHeight = 9.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        when { job.level < 0 -> "?"; job.level == 0 -> "—"; else -> "Nv. ${job.level}" },
+                                        when { job.level < 0 -> "Niv. indisponible"; job.level == 0 -> "Non débloqué"; else -> "Nv. ${job.level}" },
                                         color = if (job.level > 0) Gold else Muted,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold
