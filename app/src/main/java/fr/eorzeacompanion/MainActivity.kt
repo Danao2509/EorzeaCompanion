@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
@@ -772,29 +773,43 @@ private fun JobsScreen(profile: LodestoneProfile?) {
             }
             Text("$knownJobs/${profile.jobs.size} niveaux lus • $maxLevelJobs jobs niveau 100", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
 
-            val jobsDiagnostic = profile.diagnostics.substringAfter("--- DIAGNOSTIC JOBS DETAILLE ---", "").trim()
-            if (jobsDiagnostic.isNotBlank()) {
-                Section("DIAGNOSTIC JOBS — TEMPORAIRE")
-                Text(jobsDiagnostic.take(12000), color = Muted, fontSize = 8.sp, lineHeight = 11.sp)
+            var selectedTab by remember { mutableStateOf("JOBS") }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp)
+                    .background(Panel, RoundedCornerShape(12.dp)).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf("JOBS", "MÉTIERS").forEach { tab ->
+                    val selected = selectedTab == tab
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                            .background(if (selected) Panel2 else Color.Transparent)
+                            .clickable { selectedTab = tab }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(tab, color = if (selected) Gold else Muted, fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    }
+                }
             }
-
-            categories.forEach { category ->
+            val visibleCategories = if (selectedTab == "JOBS") categories.take(5) else categories.drop(5)
+            visibleCategories.forEach { category ->
                 val jobsInCategory = profile.jobs.filter { jobCategory(it.name) == category }
                 if (jobsInCategory.isNotEmpty()) {
                     Section(category)
                     jobsInCategory.chunked(4).forEach { rowJobs ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             rowJobs.forEach { job ->
                                 val isActive = !activeKey.isNullOrBlank() &&
                                     job.name.lowercase().filter { it.isLetterOrDigit() }.let { key ->
                                         key == activeKey || key.contains(activeKey) || activeKey.contains(key)
                                     }
+                                val unavailable = job.level <= 0
                                 Column(
                                     Modifier.weight(1f)
                                         .then(if (isActive) Modifier.background(Panel2, RoundedCornerShape(10.dp)).border(1.dp, Gold, RoundedCornerShape(10.dp)) else Modifier.background(Panel, RoundedCornerShape(10.dp)))
+                                        .alpha(if (unavailable) 0.42f else 1f)
                                         .padding(vertical = 7.dp, horizontal = 3.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -809,16 +824,13 @@ private fun JobsScreen(profile: LodestoneProfile?) {
                                     Text(job.name, color = if (isActive) Gold else Color.White, fontSize = 8.sp, fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium, maxLines = 2, minLines = 2, lineHeight = 9.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         when { job.level < 0 -> "Niv. indisponible"; job.level == 0 -> "Non débloqué"; else -> "Nv. ${job.level}" },
-                                        color = if (job.level > 0) Gold else Muted,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
+                                        color = if (job.level > 0) Gold else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold
                                     )
                                     if (job.level >= 0) {
                                         LinearProgressIndicator(
-                                            progress = { (job.level.coerceIn(0, 100) / 100f) },
+                                            progress = { job.level.coerceIn(0, 100) / 100f },
                                             modifier = Modifier.fillMaxWidth(0.82f).height(3.dp),
-                                            color = if (isActive) Gold else Violet,
-                                            trackColor = Night
+                                            color = if (isActive) Gold else Violet, trackColor = Night
                                         )
                                     }
                                 }
