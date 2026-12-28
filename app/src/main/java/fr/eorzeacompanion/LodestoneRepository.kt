@@ -324,10 +324,21 @@ object LodestoneRepository {
         val parsedByName = parsed.associateBy { normalizeJobName(it.name) }
         val jobs = jobSelectors.values.map { selector ->
             val key = normalizeJobName(selector.label)
-            val found = parsedByName[key] ?: parsed.firstOrNull {
-                val parsedName = normalizeJobName(it.name)
-                parsedName.contains(key) || key.contains(parsedName)
-            }
+            val classAliases = when (selector.label) {
+                "Paladin" -> listOf("Gladiateur")
+                "Guerrier" -> listOf("Maraudeur")
+                "Mage blanc" -> listOf("Élémentaliste")
+                "Moine" -> listOf("Pugiliste")
+                "Ninja" -> listOf("Surineur")
+                "Invocateur" -> listOf("Arcaniste")
+                else -> emptyList()
+            }.map(::normalizeJobName)
+            val found = parsedByName[key]
+                ?: classAliases.firstNotNullOfOrNull { alias -> parsedByName[alias] }
+                ?: parsed.firstOrNull {
+                    val parsedName = normalizeJobName(it.name)
+                    parsedName.contains(key) || key.contains(parsedName)
+                }
             val icon = found?.icon ?: fallbackJobIcon(selector.label)
             when {
                 found != null -> found.copy(icon = icon)
