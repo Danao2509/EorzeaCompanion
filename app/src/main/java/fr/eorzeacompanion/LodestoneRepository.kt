@@ -341,7 +341,7 @@ object LodestoneRepository {
                 }
             val icon = found?.icon ?: fallbackJobIcon(selector.label)
             when {
-                found != null -> found.copy(icon = icon)
+                found != null -> found.copy(name = selector.label, icon = icon)
                 else -> LodestoneJob(selector.label, -1, icon)
             }
         }
