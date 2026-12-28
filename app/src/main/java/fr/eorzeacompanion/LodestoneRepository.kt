@@ -334,7 +334,21 @@ object LodestoneRepository {
                 else -> LodestoneJob(selector.label, -1, icon)
             }
         }
-        val diagnostics = "Jobs HTTP ${response.statusCode()} • final=${response.url()} • ${doc.title()} • lignes jobs=${rows.size} • jobs reconnus=${parsed.size}/${jobSelectors.size} • niveaux lus=${parsed.count { it.level >= 0 }}/${parsed.size} • icônes de secours=${jobs.count { it.icon?.contains("raw.githubusercontent.com") == true }}"
+        val rowDiagnostics = rows.mapIndexed { index, row ->
+            val nameNode = row.selectFirst("div.character__job__name, div.character__job__name-sp, [class*=character__job__name]")
+            val levelNode = row.selectFirst("div.character__job__level, [class*=character__job__level], [data-level]")
+            val levelText = levelNode?.let { node ->
+                node.attr("data-level").takeIf { it.isNotBlank() } ?: node.text().trim()
+            }.orEmpty()
+            val name = nameNode?.text()?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+            val html = row.outerHtml().replace(Regex("\\s+"), " ").take(420)
+            "${index + 1}. ${name.ifBlank { "(nom non reconnu)" }} | niveau='${levelText}' | niveauHTML=${levelNode?.outerHtml()?.replace(Regex("\\s+"), " ")?.take(220) ?: "ABSENT"} | ligne=${html}"
+        }
+        val diagnostics = buildString {
+            append("Jobs HTTP ${response.statusCode()} • final=${response.url()} • ${doc.title()} • lignes jobs=${rows.size} • jobs reconnus=${parsed.size}/${jobSelectors.size} • niveaux lus=${parsed.count { it.level >= 0 }}/${parsed.size} • icônes de secours=${jobs.count { it.icon?.contains("raw.githubusercontent.com") == true }}")
+            append("\\n--- DIAGNOSTIC JOBS DETAILLE ---\\n")
+            append(rowDiagnostics.joinToString("\\n"))
+        }
         jobs to diagnostics
     }
 
