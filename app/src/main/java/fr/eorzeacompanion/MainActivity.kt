@@ -770,6 +770,12 @@ private fun JobsScreen(profile: LodestoneProfile?) {
             }
             Text("$knownJobs/${profile.jobs.size} niveaux lus • $maxLevelJobs jobs niveau 100", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
 
+            val jobsDiagnostic = profile.diagnostics.substringAfter("--- DIAGNOSTIC JOBS DETAILLE ---", "").trim()
+            if (jobsDiagnostic.isNotBlank()) {
+                Section("DIAGNOSTIC JOBS — TEMPORAIRE")
+                Text(jobsDiagnostic.take(12000), color = Muted, fontSize = 8.sp, lineHeight = 11.sp)
+            }
+
             categories.forEach { category ->
                 val jobsInCategory = profile.jobs.filter { jobCategory(it.name) == category }
                 if (jobsInCategory.isNotEmpty()) {
