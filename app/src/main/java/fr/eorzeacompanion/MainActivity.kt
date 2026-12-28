@@ -266,7 +266,7 @@ fun EorzeaApp() {
 @Composable
 private fun Header() {
     Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(Gold, Violet)), CircleShape), contentAlignment = Alignment.Center) { Image(painter = painterResource(id = R.drawable.eorzea_icon_foreground), contentDescription = "Icône Eorzea Companion", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(Gold, Violet)), CircleShape), contentAlignment = Alignment.Center) { Image(painter = painterResource(id = R.drawable.eorzea_icon_foreground), contentDescription = "Icône Eorzea Companion", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("EORZEA", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
