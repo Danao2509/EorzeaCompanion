@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
@@ -265,7 +266,7 @@ fun EorzeaApp() {
 @Composable
 private fun Header() {
     Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(42.dp).background(Brush.linearGradient(listOf(Gold, Violet)), CircleShape), contentAlignment = Alignment.Center) { Text("✦", color = Night, fontSize = 25.sp) }
+        Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(Gold, Violet)), CircleShape), contentAlignment = Alignment.Center) { Image(painter = painterResource(id = R.drawable.eorzea_icon_foreground), contentDescription = "Icône Eorzea Companion", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("EORZEA", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
